@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: solaria-bay-multiplayer
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: node server/index.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22
