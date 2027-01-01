@@ -63,8 +63,8 @@ export class SolariaCityBuilder {
     this.buildTrafficLights();
     this.buildNeonArenaAndHelicopters();
 
-    // 4. Organic instanced coastal pines, cypress trees & sculpted boulders/rocks!
-    this.buildNaturalVegetationAndRocks();
+    // 4. Organic instanced coastal pines, cypress trees & sculpted boulders/rocks (with solid physics colliders!)
+    this.buildNaturalVegetationAndRocks(city);
 
     // 5. West Beach Pier + Animated Ferris Wheel
     this.ferrisWheelRim = this.buildWestBeachPier(textures);
@@ -941,7 +941,7 @@ export class SolariaCityBuilder {
     return merged;
   }
 
-  private buildNaturalVegetationAndRocks(): void {
+  private buildNaturalVegetationAndRocks(city: CityData): void {
     // Seeded placement for 380+ realistic alpha-cutout pines & broadleaf trees + safely cleared rocky outcrops!
     let s = 918273;
     const rng = () => {
@@ -1060,6 +1060,23 @@ export class SolariaCityBuilder {
       dummy.scale.set(sc * 1.32, sc * 0.68, sc * 1.08);
       dummy.updateMatrix();
       rockInst.setMatrixAt(i, dummy.matrix);
+
+      // Exact solid physics collider matching the displaced, rotated boulder (tight fit, zero phantom force field!)
+      const rx = sc * 1.32 * 0.84;
+      const rz = sc * 1.08 * 0.84;
+      const cosR = Math.abs(Math.cos(ry));
+      const sinR = Math.abs(Math.sin(ry));
+      const hw = (cosR * rx + sinR * rz) * 0.86;
+      const hd = (sinR * rx + cosR * rz) * 0.86;
+      city.colliders.push({
+        x,
+        z,
+        hw,
+        hd,
+        h: sc * 0.85 + 2.0,
+        yBase: y - 1.5,
+        kind: 'prop',
+      });
     });
     this.group.add(rockInst);
   }
