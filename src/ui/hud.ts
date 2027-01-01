@@ -290,7 +290,7 @@ export class GameHUD {
               <text x="116" y="52">7</text>
               <text x="124" y="69" fill="#ff7680">8</text>
               <text x="125" y="89" fill="#ff5560">9</text>
-              <text x="115" y="106" fill="#ff3b4a">10</text>
+              <text x="118" y="100" fill="#ff3b4a">10</text>
             </g>
             <!-- Sweeping red RPM needle -->
             <g id="mg-needle" transform="rotate(-128 80 80)">
@@ -1667,7 +1667,7 @@ export class GameHUD {
       ['MT. SOLARIA PEAK', -115, -900],
       ['NORTH CAPE', -120, -1290],
       ['SALT LAKE', 50, -495],
-      ['DESERT AIRSTRIP', 245, -245],
+      ['DESERT AIRSTRIP', 405, -170],
       ['DOWNTOWN BASIN', -100, 680],
       ['WEST PIER', -850, 610],
       ['INTL. AIRPORT', -440, 1180],
@@ -1821,7 +1821,7 @@ export class GameHUD {
       ['MT. SOLARIA PEAK', -115, -900],
       ['NORTH CAPE', -120, -1290],
       ['SALT LAKE', 50, -495],
-      ['DESERT AIRSTRIP', 245, -245],
+      ['DESERT AIRSTRIP', 405, -170],
       ['DOWNTOWN', -100, 680],
       ['WEST PIER', -850, 600],
       ['AIRPORT', -440, 1180],

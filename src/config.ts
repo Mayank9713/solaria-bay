@@ -107,7 +107,7 @@ export const TELEPORT_SPOTS: TeleportSpot[] = [
   { id: 'west_pier', label: 'West Beach Pier', x: -690, z: 680, headingRad: -Math.PI * 0.5 },
   { id: 'airport', label: 'Airport Runway', x: -630, z: 1098, headingRad: Math.PI * 0.42 },
   { id: 'harbor', label: 'South Harbor', x: 80, z: 1020, headingRad: Math.PI * 0.5 },
-  { id: 'desert_lake', label: 'Salt Lake & Airfield', x: 100, z: -265, headingRad: Math.PI },
+  { id: 'desert_lake', label: 'Salt Lake & Airfield', x: 320, z: -170, headingRad: Math.PI * 0.5 },
   { id: 'north_cape', label: 'Mt. Solaria & Cape', x: -120, z: -1240, headingRad: Math.PI * 0.45 },
   { id: 'east_hwy', label: 'East Coast Highway', x: 680, z: 140, headingRad: Math.PI },
 ];

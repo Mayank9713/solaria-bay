@@ -190,7 +190,7 @@ function rectSmooth(px: number, pz: number, x1: number, z1: number, x2: number, 
 function getFlatBasinMask(x: number, z: number): number {
   const wDowntown = rectSmooth(x, z, -520, 420, 420, 1200, 180);
   const wAirport = rectSmooth(x, z, -750, 900, -160, 1320, 140);
-  const wDesert = rectSmooth(x, z, -20, -370, 520, -130, 180);
+  const wDesert = rectSmooth(x, z, -20, -370, 595, -115, 180);
   const wNorth = rectSmooth(x, z, -180, -1340, 150, -1140, 140);
   const wBeach = rectSmooth(x, z, -820, 260, -580, 820, 140);
   return Math.max(wDowntown, wAirport, wDesert, wNorth, wBeach);
@@ -540,13 +540,13 @@ function buildRoads(): RoadSegment[] {
     twoWay: true,
   });
 
-  // 6. Desert Airstrip (straight flat sand-side runway!)
+  // 6. Desert Airstrip (dedicated flat desert runway — zero overlap with highways!)
   list.push({
     id: 'desert_airstrip',
-    x1: 60,
-    z1: -265,
-    x2: 430,
-    z2: -265,
+    x1: 245,
+    z1: -170,
+    x2: 565,
+    z2: -170,
     width: 32,
     lanes: 2,
     twoWay: true,
@@ -957,10 +957,10 @@ export function generateCityData(): CityData {
     colliders.push({ x: px, z: pz, hw: 12, hd: 11, h: 18, yBase: getGroundHeight(px, pz), kind: 'building' });
   }
 
-  // Desert Oasis / Airstrip Hangars
+  // Desert Oasis / Airstrip Hangars (parked cleanly alongside the new Desert Airstrip!)
   for (const [hx, hz, hw, hd, hh] of [
-    [140, -315, 36, 22, 11],
-    [235, -315, 36, 22, 11],
+    [310, -132, 36, 22, 11],
+    [415, -132, 36, 22, 11],
     [-460, 1020, 42, 26, 13], // Airport Hangar 1
     [-330, 1050, 42, 26, 13], // Airport Hangar 2
     [-255, 1110, 18, 18, 42], // Airport Control Tower!
@@ -1231,7 +1231,7 @@ export const RACE_COURSES: Record<'ocean' | 'bridge' | 'downtown', RaceCourse> =
     subtitle: 'Desert airstrip to Mt. Solaria cape!',
     startHeadingRad: Math.PI * 0.5,
     checkpoints: [
-      { x: 430, z: -265, radius: 22 },
+      { x: 405, z: -170, radius: 24 },
       { x: 540, z: -480, radius: 22 },
       { x: 540, z: -780, radius: 22 },
       { x: 260, z: -1100, radius: 22 },

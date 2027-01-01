@@ -107,9 +107,28 @@ for (const w of city.guardrailWalls) {
   }
 }
 
-console.log(`Audit done: water=${badWater}, steep(>14%)=${badSlopes}, cross(>0.18m)=${badCross}, steps(>0.65m)=${badSteps}, propsOnRoad=${propsOnRoad}, railsOnRoad=${railsOnRoad}`);
+// Audit that Desert Airstrip never overlaps ANY highway or road!
+let runwayOverlaps = 0;
+const desertStrip = ROADS.find((r) => r.id === 'desert_airstrip');
+if (desertStrip) {
+  for (let s = 0; s <= 32; s++) {
+    const t = s / 32;
+    const px = desertStrip.x1 + (desertStrip.x2 - desertStrip.x1) * t;
+    const pz = desertStrip.z1 + (desertStrip.z2 - desertStrip.z1) * t;
+    for (const r of ROADS) {
+      if (r.id === 'desert_airstrip') continue;
+      const d = distanceToSegment(px, pz, r.x1, r.z1, r.x2, r.z2);
+      if (d < (desertStrip.width + r.width) * 0.5 + 2) {
+        console.warn(`⚠️ desert_airstrip overlaps ${r.id} at (${px.toFixed(1)}, ${pz.toFixed(1)}): dist=${d.toFixed(1)}m`);
+        runwayOverlaps++;
+      }
+    }
+  }
+}
+
+console.log(`Audit done: water=${badWater}, steep(>14%)=${badSlopes}, cross(>0.18m)=${badCross}, steps(>0.65m)=${badSteps}, propsOnRoad=${propsOnRoad}, railsOnRoad=${railsOnRoad}, runwayOverlaps=${runwayOverlaps}`);
 console.log(`Counts: palms=${city.palmPositions.length}, lamps=${city.lampPositions.length}, umbrellas=${city.umbrellaPositions.length}, guardrailRuns=${city.guardrailRuns.length}, guardrailWalls=${city.guardrailWalls.length}`);
 
-if (badWater + badSlopes + badCross + badSteps + propsOnRoad + railsOnRoad > 0) {
+if (badWater + badSlopes + badCross + badSteps + propsOnRoad + railsOnRoad + runwayOverlaps > 0) {
   process.exit(1);
 }

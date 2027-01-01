@@ -468,12 +468,45 @@ export class SolariaCityBuilder {
       // Finer 8m road segments so hill crests & valleys match physics smoothly (zero disappearing car!)
       const steps = Math.max(12, Math.round(len / 8));
 
-      const roadTex = textures.asphaltMap.clone();
-      roadTex.needsUpdate = true;
-      roadTex.repeat.set(1, Math.max(1, Math.round(len / 20)));
+      const isRunway = r.id === 'airport_runway_main' || r.id === 'desert_airstrip';
+      let roadTex: THREE.Texture;
+      if (isRunway) {
+        const rc = document.createElement('canvas');
+        rc.width = 512;
+        rc.height = 1024;
+        const rctx = rc.getContext('2d')!;
+        rctx.fillStyle = '#2a2d33';
+        rctx.fillRect(0, 0, 512, 1024);
+        // Subtle asphalt grain
+        rctx.fillStyle = 'rgba(255,255,255,0.03)';
+        for (let g = 0; g < 1600; g++) {
+          rctx.fillRect((g * 73) % 512, (g * 197) % 1024, 3, 4);
+        }
+        // Solid white runway edge lines
+        rctx.fillStyle = 'rgba(242,244,248,0.88)';
+        rctx.fillRect(24, 0, 10, 1024);
+        rctx.fillRect(478, 0, 10, 1024);
+        // White dashed centerline (NO double yellow street stripes!)
+        for (let y = 110; y < 910; y += 90) {
+          rctx.fillRect(250, y, 12, 52);
+        }
+        // Crisp piano-key threshold bars at both ends
+        for (let i = 0; i < 6; i++) {
+          const x = 66 + i * 68;
+          rctx.fillRect(x, 22, 34, 62);
+          rctx.fillRect(x, 940, 34, 62);
+        }
+        roadTex = new THREE.CanvasTexture(rc);
+        roadTex.colorSpace = THREE.SRGBColorSpace;
+        roadTex.anisotropy = 4;
+      } else {
+        roadTex = textures.asphaltMap.clone();
+        roadTex.needsUpdate = true;
+        roadTex.repeat.set(1, Math.max(1, Math.round(len / 20)));
+      }
       const roughTex = textures.asphaltRoughness.clone();
       roughTex.needsUpdate = true;
-      roughTex.repeat.set(1, Math.max(1, Math.round(len / 20)));
+      roughTex.repeat.set(1, isRunway ? 4 : Math.max(1, Math.round(len / 20)));
 
       // Eliminate intersection Z-fighting by subtly layering EW < NS < Highway!
       const isEW = Math.abs(dx) > Math.abs(dz);
