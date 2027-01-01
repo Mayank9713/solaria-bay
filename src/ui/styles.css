@@ -867,98 +867,242 @@ body {
   display: block;
 }
 
-.touch-steer-pad {
+.touch-left-cluster {
   position: fixed;
-  bottom: 24px;
-  left: 22px;
+  bottom: max(38px, calc(env(safe-area-inset-bottom) + 28px));
+  left: max(46px, calc(env(safe-area-inset-left) + 5vw));
   display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 12px;
   pointer-events: auto;
 }
 
-.touch-pedal-pad {
+.touch-steer-pad {
+  display: flex;
+  gap: 18px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(8, 14, 24, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  touch-action: none;
+}
+
+.touch-right-cluster {
   position: fixed;
-  bottom: 24px;
-  right: 22px;
-  display: grid;
-  grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
-  gap: 10px;
+  bottom: max(36px, calc(env(safe-area-inset-bottom) + 26px));
+  right: max(46px, calc(env(safe-area-inset-right) + 5vw));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
   pointer-events: auto;
-  align-items: end;
+}
+
+.touch-action-arc {
+  display: flex;
+  gap: 16px;
+  padding-right: 4px;
+  align-items: flex-end;
+}
+
+.touch-pedals-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
 }
 
 .touch-btn {
-  border: 1.5px solid rgba(255, 255, 255, 0.32);
-  background: rgba(12, 19, 30, 0.56);
+  border: 2px solid rgba(255, 255, 255, 0.34);
+  background: rgba(12, 19, 30, 0.62);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   color: #ffffff;
   font-weight: 800;
-  font-size: 15px;
-  letter-spacing: 0.06em;
-  border-radius: 18px;
+  font-size: 14px;
+  letter-spacing: 0.08em;
   display: flex;
   align-items: center;
   justify-content: center;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.08s ease, background 0.08s ease, border-color 0.08s ease;
 }
 
 .touch-btn:active,
 .touch-btn.pressed {
-  transform: scale(0.94);
-  background: rgba(255, 255, 255, 0.28);
+  transform: scale(0.93);
+  background: rgba(255, 255, 255, 0.3);
+  border-color: #ffffff;
 }
 
 .touch-steer-btn {
-  width: 72px;
-  height: 72px;
-  font-size: 28px;
+  width: clamp(68px, 11vw, 86px);
+  height: clamp(68px, 11vw, 86px);
+  font-size: clamp(26px, 4vw, 34px);
   border-radius: 50%;
+  background: rgba(14, 22, 34, 0.66);
+}
+
+.touch-steer-btn.pressed {
+  background: rgba(45, 226, 230, 0.42);
+  border-color: #2de2e6;
+}
+
+.touch-exit-pill {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  background: rgba(14, 22, 34, 0.64);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+}
+
+/* Sculpted Racing Pedals (Real Racing / CarX Street style!) */
+.touch-pedal {
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 10px 10px;
+  border-radius: 16px 16px 12px 12px;
+  position: relative;
+}
+
+.pedal-ribs {
+  width: 78%;
+  flex: 1;
+  border-radius: 6px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.24) 0px,
+    rgba(255, 255, 255, 0.24) 4px,
+    transparent 4px,
+    transparent 12px
+  );
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.pedal-label {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  pointer-events: none;
 }
 
 .touch-gas-btn {
-  width: 78px;
-  height: 112px;
-  background: rgba(16, 128, 72, 0.52);
-  border-color: rgba(74, 222, 128, 0.55);
+  width: clamp(72px, 11vw, 88px);
+  height: clamp(104px, 17vh, 132px);
+  background: linear-gradient(180deg, rgba(22, 160, 86, 0.62), rgba(10, 92, 50, 0.72));
+  border-color: rgba(74, 222, 128, 0.72);
+}
+
+.touch-gas-btn.pressed {
+  background: linear-gradient(180deg, rgba(52, 211, 122, 0.85), rgba(16, 138, 72, 0.9));
+  border-color: #86efac;
 }
 
 .touch-brake-btn {
-  width: 72px;
-  height: 82px;
-  background: rgba(168, 28, 44, 0.52);
-  border-color: rgba(251, 113, 133, 0.55);
+  width: clamp(72px, 11vw, 88px);
+  height: clamp(76px, 12.5vh, 96px);
+  background: linear-gradient(180deg, rgba(190, 34, 52, 0.62), rgba(112, 16, 28, 0.72));
+  border-color: rgba(251, 113, 133, 0.72);
 }
 
-.touch-aux-btn {
-  width: 72px;
-  height: 46px;
-  font-size: 12px;
+.touch-brake-btn.pressed {
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.85), rgba(159, 18, 57, 0.9));
+  border-color: #fda4af;
+}
+
+/* Circular NITRO & DRIFT action buttons arced comfortably above pedals */
+.touch-action-circle {
+  width: clamp(56px, 8.5vw, 66px);
+  height: clamp(56px, 8.5vw, 66px);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.touch-drift-btn {
+  background: rgba(196, 130, 14, 0.58);
+  border-color: rgba(250, 204, 21, 0.72);
+  margin-bottom: -6px;
+}
+
+.touch-drift-btn.pressed {
+  background: rgba(234, 179, 8, 0.86);
+  border-color: #fef08a;
 }
 
 .touch-boost-btn {
-  background: rgba(12, 110, 128, 0.55);
-  border-color: rgba(45, 226, 230, 0.65);
+  background: rgba(12, 148, 172, 0.6);
+  border-color: rgba(45, 226, 230, 0.8);
+  margin-bottom: 10px;
 }
 
-/* Shift minimap & speedo up cleanly whenever touch controls are active */
+.touch-boost-btn.pressed {
+  background: rgba(45, 226, 230, 0.86);
+  border-color: #a5f3fc;
+}
+
+/* Mobile Racing HUD layout: Minimap top-left & Speedometer top-right (clears BOTH bottom thumb zones!) */
 .hud.touch-active .minimap-wrap {
-  bottom: 114px;
+  top: 66px;
+  bottom: auto;
+  left: max(18px, env(safe-area-inset-left));
+  transform: scale(0.82);
+  transform-origin: top left;
 }
 
 .hud.touch-active .speedo-card {
-  bottom: 204px;
-  right: 22px;
+  top: 66px;
+  bottom: auto;
+  right: max(22px, env(safe-area-inset-right));
   transform: scale(0.84);
-  transform-origin: bottom right;
+  transform-origin: top right;
+}
+
+.hud.touch-active .mp-chat-feed,
+.hud.touch-active .mp-chat-bar {
+  bottom: auto;
+  top: 222px;
+  left: max(18px, env(safe-area-inset-left));
 }
 
 .hud.touch-active .controls-strip {
   display: none;
+}
+
+@media (max-width: 720px) {
+  .touch-left-cluster {
+    bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
+    left: max(26px, calc(env(safe-area-inset-left) + 3.5vw));
+    gap: 8px;
+  }
+  .touch-right-cluster {
+    bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
+    right: max(26px, calc(env(safe-area-inset-right) + 3.5vw));
+    gap: 10px;
+  }
+  .touch-steer-pad {
+    gap: 12px;
+  }
+  .touch-pedals-row,
+  .touch-action-arc {
+    gap: 12px;
+  }
+  .hud.touch-active .minimap-wrap {
+    top: 56px;
+    transform: scale(0.68);
+  }
+  .hud.touch-active .speedo-card {
+    top: 56px;
+    transform: scale(0.72);
+  }
 }
 
 @media (max-width: 920px) {

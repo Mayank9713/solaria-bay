@@ -261,18 +261,30 @@ export class GameHUD {
         </div>
       </div>
 
-      <!-- On-Screen Mobile Touch Controls (auto-shown on touchscreens or toggled via ◫ / Settings!) -->
+      <!-- Pro Racing Mobile Touch Controls (comfortable thumb zones, safe-area aware, slide-to-steer!) -->
       <div class="touch-controls" id="touch-controls">
-        <div class="touch-steer-pad">
-          <button class="touch-btn touch-steer-btn" data-tc="left">◀</button>
-          <button class="touch-btn touch-steer-btn" data-tc="right">▶</button>
-          <button class="touch-btn touch-aux-btn" id="tc-exit" style="align-self:center;">F</button>
+        <div class="touch-left-cluster">
+          <button class="touch-btn touch-exit-pill" id="tc-exit" aria-label="Exit or enter car">EXIT / F</button>
+          <div class="touch-steer-pad" id="tc-steer-pad">
+            <button class="touch-btn touch-steer-btn" data-tc="left" aria-label="Steer left">◀</button>
+            <button class="touch-btn touch-steer-btn" data-tc="right" aria-label="Steer right">▶</button>
+          </div>
         </div>
-        <div class="touch-pedal-pad">
-          <button class="touch-btn touch-aux-btn touch-boost-btn" data-tc="boost">BOOST</button>
-          <button class="touch-btn touch-aux-btn" data-tc="handbrake">DRIFT</button>
-          <button class="touch-btn touch-brake-btn" data-tc="brake">BRK</button>
-          <button class="touch-btn touch-gas-btn" data-tc="throttle">GAS</button>
+        <div class="touch-right-cluster">
+          <div class="touch-action-arc">
+            <button class="touch-btn touch-action-circle touch-drift-btn" data-tc="handbrake" aria-label="Handbrake drift">DRIFT</button>
+            <button class="touch-btn touch-action-circle touch-boost-btn" data-tc="boost" aria-label="Nitro boost">NITRO</button>
+          </div>
+          <div class="touch-pedals-row">
+            <button class="touch-btn touch-pedal touch-brake-btn" data-tc="brake" aria-label="Brake or reverse">
+              <span class="pedal-ribs"></span>
+              <span class="pedal-label">BRK</span>
+            </button>
+            <button class="touch-btn touch-pedal touch-gas-btn" data-tc="throttle" aria-label="Accelerate">
+              <span class="pedal-ribs"></span>
+              <span class="pedal-label">GAS</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -578,21 +590,73 @@ export class GameHUD {
       e.preventDefault();
       this.cb.onToggleEnterExit();
     });
-    container.querySelectorAll('[data-tc]').forEach((btn) => {
-      const key = (btn as HTMLElement).dataset.tc as keyof TouchInputState;
-      const setOn = (e: Event) => {
+
+    // Multi-touch pointer tracking so GAS + NITRO + steer + slide-to-steer never fight each other!
+    const steerPad = container.querySelector('#tc-steer-pad') as HTMLElement | null;
+    const leftBtn = container.querySelector('[data-tc="left"]') as HTMLElement | null;
+    const rightBtn = container.querySelector('[data-tc="right"]') as HTMLElement | null;
+    const activeSteerPointers = new Map<number, 'left' | 'right'>();
+    const syncSteerVisual = () => {
+      const vals = Array.from(activeSteerPointers.values());
+      const l = vals.includes('left');
+      const r = vals.includes('right');
+      this.touchState.left = l;
+      this.touchState.right = r;
+      leftBtn?.classList.toggle('pressed', l);
+      rightBtn?.classList.toggle('pressed', r);
+    };
+    const resolveSteerSide = (clientX: number): 'left' | 'right' => {
+      if (!steerPad) return 'left';
+      const rect = steerPad.getBoundingClientRect();
+      return clientX < rect.left + rect.width * 0.5 ? 'left' : 'right';
+    };
+    if (steerPad) {
+      steerPad.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        this.touchState[key] = true;
-        btn.classList.add('pressed');
+        steerPad.setPointerCapture?.(e.pointerId);
+        activeSteerPointers.set(e.pointerId, resolveSteerSide(e.clientX));
+        syncSteerVisual();
+      });
+      steerPad.addEventListener('pointermove', (e) => {
+        if (!activeSteerPointers.has(e.pointerId)) return;
+        e.preventDefault();
+        const side = resolveSteerSide(e.clientX);
+        if (activeSteerPointers.get(e.pointerId) !== side) {
+          activeSteerPointers.set(e.pointerId, side);
+          syncSteerVisual();
+        }
+      });
+      const releaseSteer = (e: PointerEvent) => {
+        if (activeSteerPointers.delete(e.pointerId)) syncSteerVisual();
       };
-      const setOff = () => {
-        this.touchState[key] = false;
-        btn.classList.remove('pressed');
+      steerPad.addEventListener('pointerup', releaseSteer);
+      steerPad.addEventListener('pointercancel', releaseSteer);
+      steerPad.addEventListener('lostpointercapture', releaseSteer);
+    }
+
+    // Multi-touch bindings for pedals & action circles (GAS, BRK, NITRO, DRIFT)
+    container.querySelectorAll('[data-tc]:not([data-tc="left"]):not([data-tc="right"])').forEach((btn) => {
+      const key = (btn as HTMLElement).dataset.tc as keyof TouchInputState;
+      const heldIds = new Set<number>();
+      const syncBtn = () => {
+        const on = heldIds.size > 0;
+        this.touchState[key] = on;
+        btn.classList.toggle('pressed', on);
       };
-      btn.addEventListener('pointerdown', setOn);
-      btn.addEventListener('pointerup', setOff);
-      btn.addEventListener('pointerleave', setOff);
-      btn.addEventListener('pointercancel', setOff);
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const pe = e as PointerEvent;
+        (btn as HTMLElement).setPointerCapture?.(pe.pointerId);
+        heldIds.add(pe.pointerId);
+        syncBtn();
+      });
+      const release = (e: Event) => {
+        const pe = e as PointerEvent;
+        if (heldIds.delete(pe.pointerId)) syncBtn();
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('lostpointercapture', release);
     });
 
     this.loadExplored();
