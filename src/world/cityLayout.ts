@@ -585,7 +585,7 @@ export function getDistrict(x: number, z: number): DistrictId {
   if (x > -760 && x < -140 && z > 900) return 'coastal_bridge'; // Airport zone
   if (z > 980 && x >= -140) return 'marina'; // South Harbor Docks
   if (z < -620) return 'hillside'; // Northern Peak / Cape
-  if (z < -180 && z >= -620) return 'beach'; // Desert Lake Basin
+  if (z < -115 && z >= -620) return 'beach'; // Desert Lake & Airstrip Basin
   if (x < -560 && z >= 200 && z <= 920) return 'ocean_drive'; // West Coast Beach & Pier
   return 'downtown';
 }

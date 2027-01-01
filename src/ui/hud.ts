@@ -259,11 +259,8 @@ export class GameHUD {
           </div>
           <div class="gta-location-label">LaFerrari • Solaria Bay</div>
         </div>
-      </div>
 
-      <!-- CarX Street-style Mobile Racing UI (shown cleanly whenever Touch Controls are ON!) -->
-      <div class="touch-controls" id="touch-controls">
-        <!-- Top-Right Circular Analog Tachometer / Speedometer Gauge -->
+        <!-- Unified CarX Street-style Circular Analog Tachometer / Speedometer Gauge (Desktop + Mobile!) -->
         <div class="mobile-gauge" id="mobile-gauge">
           <svg viewBox="0 0 160 160" class="mobile-gauge-svg">
             <!-- Translucent frosted circular dial backing -->
@@ -309,6 +306,10 @@ export class GameHUD {
             <span class="mg-badge mg-lights" id="mg-lights">◉</span>
           </div>
         </div>
+      </div>
+
+      <!-- CarX Street-style Mobile Touch Buttons (shown only when Touch Controls are ON!) -->
+      <div class="touch-controls" id="touch-controls">
 
         <!-- Bottom-Left: Translucent Glass Steering Pair + Action Circles (NITRO / DRIFT) -->
         <div class="touch-left-cluster">
@@ -1197,7 +1198,7 @@ export class GameHUD {
   }
 
   public setSpeedoVisible(visible: boolean): void {
-    const el = this.root.querySelector('.speedo-card') as HTMLElement | null;
+    const el = this.root.querySelector('#mobile-gauge') as HTMLElement | null;
     if (el) el.style.display = visible ? '' : 'none';
   }
 
@@ -1311,32 +1312,30 @@ export class GameHUD {
     // Lights button highlight
     this.root.querySelector('#btn-lights')?.classList.toggle('active', t.headlightsOn);
 
-    // Update CarX Street-style circular analog tachometer & digital LCD readout when mobile UI is active
-    if (this.touchEnabled) {
-      const needle = this.root.querySelector('#mg-needle');
-      if (needle) {
-        const deg = -128 + rpmNorm * 256;
-        needle.setAttribute('transform', `rotate(${deg.toFixed(1)} 80 80)`);
-      }
-      const arc = this.root.querySelector('#mg-nitro-arc');
-      const halo = this.root.querySelector('#mg-nitro-halo');
-      if (arc || halo) {
-        const total = 300;
-        const offset = total * (1 - Math.max(0, Math.min(1, t.kersCharge)));
-        arc?.setAttribute('stroke-dashoffset', offset.toFixed(1));
-        halo?.setAttribute('stroke-dashoffset', offset.toFixed(1));
-      }
-      const mgGear = this.root.querySelector('#mg-gear');
-      const mgSpeed = this.root.querySelector('#mg-speed');
-      const mgUnit = this.root.querySelector('#mg-unit');
-      const mgTcs = this.root.querySelector('#mg-tcs');
-      const mgLights = this.root.querySelector('#mg-lights');
-      if (mgGear) mgGear.textContent = t.gear === -1 ? 'R' : t.gear === 0 ? 'N' : String(t.gear);
-      if (mgSpeed) mgSpeed.textContent = String(Math.round(dispSpeed));
-      if (mgUnit) mgUnit.textContent = settings.units === 'mph' ? 'MPH' : 'KM/H';
-      if (mgTcs) mgTcs.classList.toggle('on', settings.tcs);
-      if (mgLights) mgLights.classList.toggle('on', t.headlightsOn);
+    // Always update the unified circular analog tachometer & digital LCD readout (Desktop + Mobile!)
+    const needle = this.root.querySelector('#mg-needle');
+    if (needle) {
+      const deg = -128 + rpmNorm * 256;
+      needle.setAttribute('transform', `rotate(${deg.toFixed(1)} 80 80)`);
     }
+    const arc = this.root.querySelector('#mg-nitro-arc');
+    const halo = this.root.querySelector('#mg-nitro-halo');
+    if (arc || halo) {
+      const total = 300;
+      const offset = total * (1 - Math.max(0, Math.min(1, t.kersCharge)));
+      arc?.setAttribute('stroke-dashoffset', offset.toFixed(1));
+      halo?.setAttribute('stroke-dashoffset', offset.toFixed(1));
+    }
+    const mgGear = this.root.querySelector('#mg-gear');
+    const mgSpeed = this.root.querySelector('#mg-speed');
+    const mgUnit = this.root.querySelector('#mg-unit');
+    const mgTcs = this.root.querySelector('#mg-tcs');
+    const mgLights = this.root.querySelector('#mg-lights');
+    if (mgGear) mgGear.textContent = t.gear === -1 ? 'R' : t.gear === 0 ? 'N' : String(t.gear);
+    if (mgSpeed) mgSpeed.textContent = String(Math.round(dispSpeed));
+    if (mgUnit) mgUnit.textContent = settings.units === 'mph' ? 'MPH' : 'KM/H';
+    if (mgTcs) mgTcs.classList.toggle('on', settings.tcs);
+    if (mgLights) mgLights.classList.toggle('on', t.headlightsOn);
 
     // Active race readout
     this.raceBadgeEl.classList.toggle('visible', race !== null);
