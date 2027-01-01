@@ -157,8 +157,8 @@ export class DynamicGrassField {
           vec3 patchTint = mix(vec3(0.84, 0.96, 0.72), vec3(1.12, 1.04, 0.74), vSeed);
           vec3 lit = tex.rgb * patchTint;
 
-          // Soft ambient root darkening + sunlit translucent golden glow at blade tips!
-          vec3 light = uAmbientColor * 0.58 + uSunColor * (0.42 + vTip * 0.52);
+          // Soft root blending matching ground meadow color + sunlit golden wildflower glow at tips!
+          vec3 light = uAmbientColor * 0.72 + uSunColor * (0.58 + vTip * 0.42);
           vec3 col = lit * light;
 
           // Match scene exponential atmospheric fog cleanly
@@ -178,10 +178,10 @@ export class DynamicGrassField {
   }
 
   private createCrossedTuftGeometry(): THREE.BufferGeometry {
-    // 3 intersecting angled grass planes per tuft (lush dense volume from every angle, only 12 tris/tuft!)
+    // 3 wider fanning grass planes per tuft -> seamless continuous meadow carpet (still 12 tris/tuft, 1 draw call!)
     const planes: THREE.BufferGeometry[] = [];
-    const w = 1.65;
-    const h = 1.28;
+    const w = 2.75;
+    const h = 1.12;
     const angles = [0, Math.PI / 3, (2 * Math.PI) / 3];
 
     for (const ang of angles) {
@@ -236,26 +236,28 @@ export class DynamicGrassField {
       return seed / 4294967296;
     };
 
-    // Draw 54 layered tapering meadow blades from back (dark green) to front (warm sunlit green-gold)
-    for (let i = 0; i < 54; i++) {
-      const baseX = 22 + rand() * (w - 44);
-      const bladeH = 128 + rand() * 112;
-      const bend = (rand() - 0.5) * 76;
-      const baseW = 4.5 + rand() * 5.0;
+    // Draw 78 layered fanning meadow blades with ground-matched olive roots (ZERO boxy black edges!)
+    for (let i = 0; i < 78; i++) {
+      const spread = (rand() - 0.5) * 2.0; // -1..1
+      const edgeFade = 1 - Math.abs(spread) * 0.42; // naturally rounded clump silhouette!
+      const baseX = w * 0.5 + spread * (w * 0.42);
+      const bladeH = (96 + rand() * 145) * edgeFade;
+      const bend = spread * 46 + (rand() - 0.5) * 64;
+      const baseW = 5.5 + rand() * 6.5;
 
       const grad = ctx.createLinearGradient(baseX, h, baseX + bend, h - bladeH);
       const tone = rand();
-      if (tone > 0.42) {
-        // Lush sunlit olive-green rising into bright golden tips
-        grad.addColorStop(0.0, '#1f3612');
-        grad.addColorStop(0.45, '#4b7320');
-        grad.addColorStop(0.82, '#a7b02c');
-        grad.addColorStop(1.0, '#e3d642');
+      if (tone > 0.32) {
+        // Warm olive-meadow roots matching terrain seamlessly -> glowing golden-yellow tips!
+        grad.addColorStop(0.0, '#507224');
+        grad.addColorStop(0.38, '#72942a');
+        grad.addColorStop(0.76, '#c8c42e');
+        grad.addColorStop(1.0, '#f2e64b');
       } else {
-        // Deep rich base grass blades adding depth
-        grad.addColorStop(0.0, '#182b0f');
-        grad.addColorStop(0.55, '#3b611b');
-        grad.addColorStop(1.0, '#7c9a28');
+        // Softer sunlit meadow green depth blades
+        grad.addColorStop(0.0, '#456720');
+        grad.addColorStop(0.55, '#628a26');
+        grad.addColorStop(1.0, '#a6ba32');
       }
 
       ctx.fillStyle = grad;
@@ -267,12 +269,13 @@ export class DynamicGrassField {
       ctx.fill();
     }
 
-    // Lush clusters of bright golden-yellow wildflower blossoms along upper meadow stems (matching reference!)
-    const flowerCols = ['#f2e43b', '#e6cf2c', '#faf06b', '#d9c424', '#f7e952'];
-    for (let f = 0; f < 95; f++) {
-      const fx = 24 + rand() * (w - 48);
-      const fy = 26 + rand() * 118;
-      const r = 3.2 + rand() * 5.2;
+    // Abundant sunlit golden-yellow wildflower blossoms across the rounded upper crown!
+    const flowerCols = ['#f7ea3c', '#ecd62a', '#fff475', '#e4cd24', '#fae94e'];
+    for (let f = 0; f < 135; f++) {
+      const fx = 20 + rand() * (w - 40);
+      const edgeNorm = Math.abs((fx - w * 0.5) / (w * 0.5));
+      const fy = 26 + edgeNorm * 58 + rand() * 110;
+      const r = 3.8 + rand() * 6.0;
       ctx.fillStyle = flowerCols[Math.floor(rand() * flowerCols.length)];
       ctx.beginPath();
       ctx.ellipse(fx, fy, r * 1.15, r * 0.85, rand() * Math.PI, 0, Math.PI * 2);
