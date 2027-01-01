@@ -89,9 +89,27 @@ checkProp('palm', city.palmPositions, 4.5);
 checkProp('lamp', city.lampPositions, 2.5);
 checkProp('umbrella', city.umbrellaPositions, 5.0);
 
-console.log(`Audit done: water=${badWater}, steep(>14%)=${badSlopes}, cross(>0.18m)=${badCross}, steps(>0.65m)=${badSteps}, propsOnRoad=${propsOnRoad}`);
-console.log(`Counts: palms=${city.palmPositions.length}, lamps=${city.lampPositions.length}, umbrellas=${city.umbrellaPositions.length}`);
+// Audit EVERY single guardrail segment & post across ALL roads (including Y-merges, pier, airstrip, Mt. Solaria!)
+let railsOnRoad = 0;
+for (const w of city.guardrailWalls) {
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const px = w.x1 + (w.x2 - w.x1) * t;
+    const pz = w.z1 + (w.z2 - w.z1) * t;
+    for (const r of ROADS) {
+      const d = distanceToSegment(px, pz, r.x1, r.z1, r.x2, r.z2);
+      if (d < r.width * 0.5 + 0.5) {
+        if (railsOnRoad < 12) {
+          console.warn(`⚠️ Guardrail crosses ${r.id} at (${px.toFixed(1)}, ${pz.toFixed(1)}): dist=${d.toFixed(2)}m < ${(r.width * 0.5 + 0.5).toFixed(1)}m`);
+        }
+        railsOnRoad++;
+      }
+    }
+  }
+}
 
-if (badWater + badSlopes + badCross + badSteps + propsOnRoad > 0) {
+console.log(`Audit done: water=${badWater}, steep(>14%)=${badSlopes}, cross(>0.18m)=${badCross}, steps(>0.65m)=${badSteps}, propsOnRoad=${propsOnRoad}, railsOnRoad=${railsOnRoad}`);
+console.log(`Counts: palms=${city.palmPositions.length}, lamps=${city.lampPositions.length}, umbrellas=${city.umbrellaPositions.length}, guardrailRuns=${city.guardrailRuns.length}, guardrailWalls=${city.guardrailWalls.length}`);
+
+if (badWater + badSlopes + badCross + badSteps + propsOnRoad + railsOnRoad > 0) {
   process.exit(1);
 }

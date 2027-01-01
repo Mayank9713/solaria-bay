@@ -102,6 +102,26 @@ export interface ColliderBox {
   kind: 'building' | 'wall' | 'pole' | 'prop' | 'pier';
 }
 
+export interface GuardrailWall {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface GuardrailRunVertex {
+  x: number;
+  z: number;
+  y: number;
+  nx: number;
+  nz: number;
+  side: -1 | 1;
+}
+
 export interface NPCChoice {
   label: string;
   nextId?: string;

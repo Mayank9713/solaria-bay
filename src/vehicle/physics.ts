@@ -1,5 +1,5 @@
 import { CAR_SPECS } from '../config';
-import { CarTelemetry, ColliderBox, GameSettings } from '../types';
+import { CarTelemetry, ColliderBox, GameSettings, GuardrailWall } from '../types';
 import { getGroundHeight, getNearestRoadSpawn, getSurfaceAt } from '../world/cityLayout';
 
 export interface CarInput {
@@ -119,7 +119,8 @@ export class CarPhysics {
     input: CarInput,
     settings: GameSettings,
     colliders: ColliderBox[],
-    traffic: TrafficCollider[]
+    traffic: TrafficCollider[],
+    guardrails: GuardrailWall[] = []
   ): CollisionEvent | null {
     const clampedDt = Math.min(Math.max(dt, 0.0001), 0.025);
     let collisionEvent: CollisionEvent | null = null;
@@ -506,6 +507,80 @@ export class CarPhysics {
           if (iter === 0 && intensity > 0.08) {
             collisionEvent = { intensity, x: closestX, z: closestZ };
             this.recentCollisions++;
+          }
+        }
+      }
+    }
+
+    // Solid Highway Guardrail Segment Collision (prevents passing through ANY curved or straight rail!)
+    if (guardrails.length > 0) {
+      const railCarRadius = 1.24;
+      const railRadiusSq = railCarRadius * railCarRadius;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < guardrails.length; i++) {
+          const g = guardrails[i];
+          if (this.x < g.minX || this.x > g.maxX || this.z < g.minZ || this.z > g.maxZ) continue;
+          const sdx = g.x2 - g.x1;
+          const sdz = g.z2 - g.z1;
+          const lenSq = sdx * sdx + sdz * sdz;
+          if (lenSq < 1e-6) continue;
+          let t = ((this.x - g.x1) * sdx + (this.z - g.z1) * sdz) / lenSq;
+          if (t < 0) t = 0;
+          else if (t > 1) t = 1;
+          const cx = g.x1 + sdx * t;
+          const cz = g.z1 + sdz * t;
+          const dx = this.x - cx;
+          const dz = this.z - cz;
+          const distSq = dx * dx + dz * dz;
+          if (distSq >= railRadiusSq) continue;
+
+          let nx = 0;
+          let nz = 0;
+          let pen = 0;
+          if (distSq < 1e-6) {
+            const len = Math.sqrt(lenSq);
+            nx = -sdz / len;
+            nz = sdx / len;
+            pen = railCarRadius + 0.04;
+          } else {
+            const dist = Math.sqrt(distSq);
+            nx = dx / dist;
+            nz = dz / dist;
+            pen = railCarRadius - dist + 0.025;
+          }
+
+          // Push car firmly back off the rail so it can NEVER tunnel or pass through!
+          this.x += nx * pen;
+          this.z += nz * pen;
+
+          // Real highway guardrail scrape: near-zero bounce, smooth glide along curved tangent!
+          const vn = this.vx * nx + this.vz * nz;
+          if (vn < 0) {
+            const impactSpeed = -vn;
+            const totalSpd = Math.hypot(this.vx, this.vz);
+            const headOnRatio = totalSpd > 0.1 ? impactSpeed / totalSpd : 1.0;
+            const tx = -nz;
+            const tz = nx;
+            let vt = this.vx * tx + this.vz * tz;
+
+            const restitution = impactSpeed > 10 ? 0.04 : 0.06;
+            const newVn = impactSpeed * restitution;
+            const scrapeFriction = Math.min(0.84, 0.18 + headOnRatio * 0.56 + impactSpeed * 0.008);
+            vt *= 1 - scrapeFriction;
+            if (headOnRatio > 0.65 && impactSpeed > 4.0) {
+              vt *= 0.28;
+            }
+
+            this.vx = nx * newVn + tx * vt;
+            this.vz = nz * newVn + tz * vt;
+            this.yawRate *= 0.22;
+            this.postImpactDampTimer = 0.2;
+
+            const intensity = Math.min(1, impactSpeed / 24);
+            if (pass === 0 && intensity > 0.08 && (!collisionEvent || intensity > collisionEvent.intensity)) {
+              collisionEvent = { intensity, x: cx, z: cz };
+              this.recentCollisions++;
+            }
           }
         }
       }

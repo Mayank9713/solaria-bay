@@ -52,7 +52,7 @@ export class SolariaCityBuilder {
     this.buildIslandTerrain(textures);
 
     // 2. Smooth asphalt roads, road shoulders & painted airport runway markings
-    this.buildRoads(textures);
+    this.buildRoads(city, textures);
 
     // 3. Detailed anti-box architecture + iconic twisting/tapered/cylindrical landmark towers!
     this.buildBuildings(city, textures);
@@ -187,7 +187,7 @@ export class SolariaCityBuilder {
     this.group.add(terrain);
   }
 
-  private buildRoads(textures: ProceduralTextureSet): void {
+  private buildRoads(city: CityData, textures: ProceduralTextureSet): void {
     const shoulderMat = new THREE.MeshStandardMaterial({
       color: 0x5c5b57,
       roughness: 0.95,
@@ -452,9 +452,9 @@ export class SolariaCityBuilder {
       }
     };
 
-    // Build ALL 3 major winding highways as seamless continuous curved ribbons!
-    buildContinuousCurveRoad(RING_SMOOTH_LOOP, 24, true, 0.21, -4, true);
-    buildContinuousCurveRoad(SPINE_SMOOTH_PATH, 22, false, 0.20, -3.5, true);
+    // Build ALL 3 major winding highways as seamless continuous curved ribbons (guardrails built below from city.guardrailRuns!)
+    buildContinuousCurveRoad(RING_SMOOTH_LOOP, 24, true, 0.21, -4, false);
+    buildContinuousCurveRoad(SPINE_SMOOTH_PATH, 22, false, 0.2, -3.5, false);
     buildContinuousCurveRoad(DESERT_SMOOTH_PATH, 18, false, 0.18, -2.5, false);
 
     for (const r of ROADS) {
@@ -541,56 +541,7 @@ export class SolariaCityBuilder {
         this.group.add(new THREE.Mesh(eGeo, embankMat));
       }
 
-      // CONTINUOUS RIBBON GUARDRAILS on straight harbor piers!
-      if (r.id.startsWith('harbor_pier_')) {
-        const railOffset = hw + 1.1;
-        for (const side of [-1, 1]) {
-          const rPos: number[] = [];
-          const cPos: number[] = [];
-          const rIdx: number[] = [];
-
-          for (let i = 0; i <= steps; i++) {
-            const t = i / steps;
-            const bx = r.x1 + dx * t + nx * railOffset * side;
-            const bz = r.z1 + dz * t + nz * railOffset * side;
-            const ox = bx + nx * 0.22 * side;
-            const oz = bz + nz * 0.22 * side;
-            const cy = Math.max(0.32, getGroundHeight(r.x1 + dx * t, r.z1 + dz * t) + layerBias + 0.14);
-
-            rPos.push(bx, cy + 0.44, bz);
-            rPos.push(bx, cy + 0.88, bz);
-            cPos.push(bx, cy + 0.88, bz);
-            cPos.push(ox, cy + 0.88, oz);
-
-            if (i > 0) {
-              const b = (i - 1) * 2;
-              rIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
-            }
-
-            if (i % 1 === 0 && i < steps) {
-              railDummy.position.set(bx + nx * 0.12 * side, cy + 0.34, bz + nz * 0.12 * side);
-              railDummy.rotation.set(0, 0, 0);
-              railDummy.scale.set(1, 1, 1);
-              railDummy.updateMatrix();
-              railPostPositions.push(railDummy.matrix.clone());
-            }
-          }
-
-          if (rIdx.length > 0) {
-            const rGeo = new THREE.BufferGeometry();
-            rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
-            rGeo.setIndex(rIdx);
-            rGeo.computeVertexNormals();
-            this.group.add(new THREE.Mesh(rGeo, railMetalMat));
-
-            const cGeo = new THREE.BufferGeometry();
-            cGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
-            cGeo.setIndex(rIdx);
-            cGeo.computeVertexNormals();
-            this.group.add(new THREE.Mesh(cGeo, railCapMat));
-          }
-        }
-      }
+      // Guardrails for harbor piers & highways are rendered centrally below from city.guardrailRuns!
 
       const shGeo = new THREE.BufferGeometry();
       shGeo.setAttribute('position', new THREE.Float32BufferAttribute(shPositions, 3));
@@ -623,6 +574,45 @@ export class SolariaCityBuilder {
           }
         }
       }
+    }
+
+    // Build ALL 3D guardrails strictly from city.guardrailRuns (1:1 match with solid physics barrier walls!)
+    const beamThick = 0.22;
+    for (const run of city.guardrailRuns) {
+      if (run.length < 2) continue;
+      const beamPos: number[] = [];
+      const capPos: number[] = [];
+      const idx: number[] = [];
+      for (let i = 0; i < run.length; i++) {
+        const v = run[i];
+        const ox = v.x + v.nx * beamThick * v.side;
+        const oz = v.z + v.nz * beamThick * v.side;
+        beamPos.push(v.x, v.y + 0.44, v.z);
+        beamPos.push(v.x, v.y + 0.88, v.z);
+        capPos.push(v.x, v.y + 0.88, v.z);
+        capPos.push(ox, v.y + 0.88, oz);
+        if (i > 0) {
+          const b = (i - 1) * 2;
+          idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+        }
+        // Grounded steel I-post
+        railDummy.position.set(v.x + v.nx * 0.12 * v.side, v.y + 0.34, v.z + v.nz * 0.12 * v.side);
+        railDummy.rotation.set(0, 0, 0);
+        railDummy.scale.set(1, 1, 1);
+        railDummy.updateMatrix();
+        railPostPositions.push(railDummy.matrix.clone());
+      }
+      const bGeo = new THREE.BufferGeometry();
+      bGeo.setAttribute('position', new THREE.Float32BufferAttribute(beamPos, 3));
+      bGeo.setIndex(idx);
+      bGeo.computeVertexNormals();
+      this.group.add(new THREE.Mesh(bGeo, railMetalMat));
+
+      const cGeo = new THREE.BufferGeometry();
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(capPos, 3));
+      cGeo.setIndex(idx);
+      cGeo.computeVertexNormals();
+      this.group.add(new THREE.Mesh(cGeo, railCapMat));
     }
 
     // Batch all guardrail support posts into 1 ultra-fast InstancedMesh draw call!

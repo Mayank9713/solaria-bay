@@ -2,6 +2,8 @@ import {
   BuildingFootprint,
   ColliderBox,
   DistrictId,
+  GuardrailRunVertex,
+  GuardrailWall,
   NPCProfile,
   RaceCourse,
   RoadSegment,
@@ -674,9 +676,206 @@ function makeRng(seed: number) {
 export interface CityData {
   buildings: BuildingFootprint[];
   colliders: ColliderBox[];
+  guardrailRuns: GuardrailRunVertex[][];
+  guardrailWalls: GuardrailWall[];
   palmPositions: Array<{ x: number; z: number; scale: number; lean: number; rotY: number }>;
   lampPositions: Array<{ x: number; z: number; rotY: number }>;
   umbrellaPositions: Array<{ x: number; z: number; color: number }>;
+}
+
+// UNIVERSAL GUARDRAIL GENERATOR (Single source of truth for BOTH 3D ribbons AND physics barrier walls!)
+// Guarantees ZERO guardrails cross ANY road/merge/pier/airstrip AND EVERY guardrail physically blocks cars!
+function buildGuardrailData(): {
+  guardrailRuns: GuardrailRunVertex[][];
+  guardrailWalls: GuardrailWall[];
+} {
+  const guardrailRuns: GuardrailRunVertex[][] = [];
+  const guardrailWalls: GuardrailWall[] = [];
+
+  // Returns true if (px, pz) intrudes onto ANY road outside ownerPrefix (or West Beach Pier opening!)
+  const isBlockedByAnyRoad = (px: number, pz: number, ownerPrefix: string): boolean => {
+    // West Beach Pier boardwalk entrance opening
+    if (px < -715 && px > -970 && Math.abs(pz - 680) < 20) return true;
+    // Downtown city basin block interior (avoids cutting across urban sidewalks & avenues)
+    if (px > -425 && px < 355 && pz > 435 && pz < 915) return true;
+
+    for (const r of ROADS) {
+      if (r.id.startsWith(ownerPrefix)) continue;
+      // Generous road half-width + 3.4m shoulder clearance prevents shallow Y-merges from crossing asphalt!
+      if (distanceToSegment(px, pz, r.x1, r.z1, r.x2, r.z2) < r.width * 0.5 + 3.4) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Returns true if ANY sample along chord (ax, az) -> (bx, bz) crosses another road!
+  const chordBlocked = (ax: number, az: number, bx: number, bz: number, ownerPrefix: string): boolean => {
+    for (const t of [0.25, 0.5, 0.75]) {
+      if (isBlockedByAnyRoad(ax + (bx - ax) * t, az + (bz - az) * t, ownerPrefix)) return true;
+    }
+    return false;
+  };
+
+  const addCurveGuardrails = (
+    ctrlPts: Array<[number, number, number]>,
+    width: number,
+    closed: boolean,
+    layerBias: number,
+    ownerPrefix: string
+  ) => {
+    // Subdivide identically to cityBuilder.ts buildContinuousCurveRoad!
+    const pts: Array<[number, number, number]> = [];
+    const spans = closed ? ctrlPts.length : ctrlPts.length - 1;
+    for (let i = 0; i < spans; i++) {
+      const a = ctrlPts[i];
+      const b = ctrlPts[(i + 1) % ctrlPts.length];
+      const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const sub = Math.max(1, Math.round(segLen / 10));
+      for (let s = 0; s < sub; s++) {
+        const t = s / sub;
+        pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+      }
+    }
+    if (!closed) {
+      const last = ctrlPts[ctrlPts.length - 1];
+      pts.push([last[0], last[1], last[2]]);
+    }
+
+    const n = pts.length;
+    const hw = width * 0.5;
+    const railOff = hw + 1.1;
+
+    const normals: Array<[number, number]> = [];
+    for (let i = 0; i < n; i++) {
+      const prev = closed ? pts[(i - 1 + n) % n] : pts[Math.max(0, i - 1)];
+      const curr = pts[i];
+      const next = closed ? pts[(i + 1) % n] : pts[Math.min(n - 1, i + 1)];
+      let dx1 = curr[0] - prev[0], dz1 = curr[1] - prev[1];
+      const l1 = Math.hypot(dx1, dz1) || 1;
+      let dx2 = next[0] - curr[0], dz2 = next[1] - curr[1];
+      const l2 = Math.hypot(dx2, dz2) || 1;
+      if (i === 0 && !closed) { dx1 = dx2; dz1 = dz2; }
+      if (i === n - 1 && !closed) { dx2 = dx1; dz2 = dz1; }
+      const nx1 = -dz1 / l1, nz1 = dx1 / l1;
+      const nx2 = -dz2 / l2, nz2 = dx2 / l2;
+      let mx = nx1 + nx2, mz = nz1 + nz2;
+      const ml = Math.hypot(mx, mz) || 1;
+      mx /= ml; mz /= ml;
+      const dot = Math.max(0.55, mx * nx2 + mz * nz2);
+      const scale = Math.min(1.35, 1 / dot);
+      normals.push([mx * scale, mz * scale]);
+    }
+
+    const ringVerts = closed ? n + 1 : n;
+    for (const side of [-1, 1] as const) {
+      let currentRun: GuardrailRunVertex[] = [];
+      const flushRun = () => {
+        if (currentRun.length >= 2) {
+          guardrailRuns.push(currentRun);
+          for (let j = 0; j < currentRun.length - 1; j++) {
+            const a = currentRun[j];
+            const b = currentRun[j + 1];
+            guardrailWalls.push({
+              x1: a.x,
+              z1: a.z,
+              x2: b.x,
+              z2: b.z,
+              minX: Math.min(a.x, b.x) - 3.2,
+              maxX: Math.max(a.x, b.x) + 3.2,
+              minZ: Math.min(a.z, b.z) - 3.2,
+              maxZ: Math.max(a.z, b.z) + 3.2,
+            });
+          }
+        }
+        currentRun = [];
+      };
+
+      for (let i = 0; i < ringVerts; i++) {
+        const k = i % n;
+        const [cx, cz] = pts[k];
+        const [nx, nz] = normals[k];
+        const bx = cx + nx * railOff * side;
+        const bz = cz + nz * railOff * side;
+        const cy = Math.max(0.32, getGroundHeight(cx, cz) + layerBias + 0.14);
+
+        if (isBlockedByAnyRoad(bx, bz, ownerPrefix)) {
+          flushRun();
+          continue;
+        }
+        if (currentRun.length > 0) {
+          const prev = currentRun[currentRun.length - 1];
+          if (chordBlocked(prev.x, prev.z, bx, bz, ownerPrefix)) {
+            flushRun();
+          }
+        }
+        currentRun.push({ x: bx, z: bz, y: cy, nx, nz, side });
+      }
+      flushRun();
+    }
+  };
+
+  addCurveGuardrails(RING_SMOOTH_LOOP, 24, true, 0.21, 'ring_');
+  addCurveGuardrails(SPINE_SMOOTH_PATH, 22, false, 0.2, 'spine_');
+
+  // Straight South Harbor Pier guardrails using the exact same universal filter!
+  for (const r of ROADS) {
+    if (!r.id.startsWith('harbor_pier_')) continue;
+    const dx = r.x2 - r.x1;
+    const dz = r.z2 - r.z1;
+    const len = Math.hypot(dx, dz);
+    const steps = Math.max(12, Math.round(len / 8));
+    const nx = -dz / len;
+    const nz = dx / len;
+    const hw = r.width * 0.5;
+    const railOff = hw + 1.1;
+    const isEW = Math.abs(dx) > Math.abs(dz);
+    const layerBias = r.isHighway ? 0.21 : isEW ? 0.16 : 0.19;
+
+    const linePts: Array<[number, number, number]> = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const cx = r.x1 + dx * t;
+      const cz = r.z1 + dz * t;
+      linePts.push([cx, cz, Math.max(0.32, getGroundHeight(cx, cz) + layerBias + 0.14)]);
+    }
+
+    for (const side of [-1, 1] as const) {
+      let currentRun: GuardrailRunVertex[] = [];
+      const flushRun = () => {
+        if (currentRun.length >= 2) {
+          guardrailRuns.push(currentRun);
+          for (let j = 0; j < currentRun.length - 1; j++) {
+            const a = currentRun[j];
+            const b = currentRun[j + 1];
+            guardrailWalls.push({
+              x1: a.x,
+              z1: a.z,
+              x2: b.x,
+              z2: b.z,
+              minX: Math.min(a.x, b.x) - 3.2,
+              maxX: Math.max(a.x, b.x) + 3.2,
+              minZ: Math.min(a.z, b.z) - 3.2,
+              maxZ: Math.max(a.z, b.z) + 3.2,
+            });
+          }
+        }
+        currentRun = [];
+      };
+      for (const [cx, cz, cy] of linePts) {
+        const bx = cx + nx * railOff * side;
+        const bz = cz + nz * railOff * side;
+        if (isBlockedByAnyRoad(bx, bz, r.id)) {
+          flushRun();
+          continue;
+        }
+        currentRun.push({ x: bx, z: bz, y: cy, nx, nz, side });
+      }
+      flushRun();
+    }
+  }
+
+  return { guardrailRuns, guardrailWalls };
 }
 
 export function generateCityData(): CityData {
@@ -908,9 +1107,13 @@ export function generateCityData(): CityData {
     })
     .filter((u) => clearOfAllRoads(u.x, u.z, 5.5) && getGroundHeight(u.x, u.z) > 0.05);
 
+  const { guardrailRuns, guardrailWalls } = buildGuardrailData();
+
   return {
     buildings,
     colliders,
+    guardrailRuns,
+    guardrailWalls,
     palmPositions: cleanPalms,
     lampPositions: cleanLamps,
     umbrellaPositions: cleanUmbrellas,

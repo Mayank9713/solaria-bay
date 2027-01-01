@@ -1062,7 +1062,8 @@ export class GameEngine {
           input,
           this.settings,
           this.cityData.colliders,
-          allCarColliders
+          allCarColliders,
+          this.cityData.guardrailWalls
         );
         if (hit && hit.intensity > 0.14) {
           this.shakeIntensity = Math.max(this.shakeIntensity, hit.intensity);

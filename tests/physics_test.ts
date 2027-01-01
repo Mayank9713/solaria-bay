@@ -141,4 +141,29 @@ function assert(cond: boolean, msg: string) {
   assert(!car.isAirborne && car.y <= groundY + 0.05, `Car lands crisply from +5m in <=0.72s (air=${car.isAirborne}, y=${car.y.toFixed(2)}, ground=${groundY.toFixed(2)})`);
 }
 
-console.log('\n🎉 ALL 10 PHYSICS, GRAVITY & COLLISION TESTS PASSED!');
+// Test 11: Solid highway guardrail physically stops car (CANNOT pass through!) & deflects cleanly!
+{
+  const rail = [{ x1: -120, z1: 720, x2: -80, z2: 720, minX: -123.2, maxX: -76.8, minZ: 716.8, maxZ: 723.2 }];
+  const car = new CarPhysics();
+  car.resetTo(-100, 740, Math.PI);
+  car.vz = -32; // Heading straight north (-Z) into guardrail at z=720!
+  const dt = 1 / 120;
+  for (let i = 0; i < 120; i++) {
+    car.step(dt, { ...idle, throttle: 1 }, settings, [], [], rail);
+  }
+  assert(car.z >= 721.1, `Guardrail blocks car from passing through (z=${car.z.toFixed(2)} >= 721.1)`);
+  assert(car.getTelemetry().speedKmh < 12, `Head-on guardrail hit stops car cleanly (${car.getTelemetry().speedKmh.toFixed(1)} km/h)`);
+
+  // Angled scrape slides along the guardrail without crossing z=720!
+  const car2 = new CarPhysics();
+  car2.resetTo(-105, 725, Math.PI * 0.8);
+  car2.vx = 18;
+  car2.vz = -18;
+  for (let i = 0; i < 90; i++) {
+    car2.step(dt, idle, settings, [], [], rail);
+  }
+  assert(car2.z >= 721.1, `Angled guardrail scrape keeps car on road side (z=${car2.z.toFixed(2)} >= 721.1)`);
+  assert(car2.x > -103.5, `Angled guardrail scrape slides smoothly along tangent (x=${car2.x.toFixed(2)})`);
+}
+
+console.log('\n🎉 ALL 11 PHYSICS, GRAVITY, GUARDRAIL & COLLISION TESTS PASSED!');
