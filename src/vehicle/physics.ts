@@ -322,6 +322,18 @@ export class CarPhysics {
     const turnLoad = Math.abs(this.steeringVisual) * (Math.abs(latSpeed) * 0.18 + Math.min(1, absFwd / 28) * 1.65);
     const cornerScrubDecel = absFwd > 2.5 ? Math.sign(fwdSpeed) * turnLoad : 0;
 
+    // Natural slope gravity along terrain gradient (pulls car downhill & resists steep climbs!)
+    const gSinH = Math.sin(this.headingRad);
+    const gCosH = Math.cos(this.headingRad);
+    let slopeFwd = 0;
+    if (!this.isAirborne) {
+      const hA = Math.max(-0.55, getGroundHeight(this.x + gSinH * 2.2, this.z + gCosH * 2.2));
+      const hB = Math.max(-0.55, getGroundHeight(this.x - gSinH * 2.2, this.z - gCosH * 2.2));
+      slopeFwd = (hA - hB) / 4.4;
+      const sinPitch = slopeFwd / Math.hypot(1, slopeFwd);
+      accelMs2 -= 11.5 * sinPitch;
+    }
+
     // Post-impact short settle damping prevents lingering sliding
     const postDamp = this.postImpactDampTimer > 0 ? 1.8 : 1.0;
 
@@ -331,8 +343,12 @@ export class CarPhysics {
     // Integrate forward velocity cleanly
     fwdSpeed += accelMs2 * clampedDt;
 
-    // Clean standstill clamp when barely creeping with brake or no throttle
-    if (throttle < 0.04 && Math.abs(fwdSpeed) < 0.14 && (brake > 0.08 || Math.abs(fwdSpeed) < 0.06)) {
+    // Clean standstill clamp when barely creeping on flat ground or holding brake
+    if (
+      throttle < 0.04 &&
+      Math.abs(fwdSpeed) < 0.14 &&
+      (brake > 0.08 || (Math.abs(slopeFwd) < 0.08 && Math.abs(fwdSpeed) < 0.06))
+    ) {
       fwdSpeed = 0;
     }
     if (this.gear >= 1 && fwdSpeed > maxForwardMs) fwdSpeed = maxForwardMs;
@@ -670,10 +686,23 @@ export class CarPhysics {
     const postFwd = this.vx * newSin + this.vz * newCos;
     const postLat = this.vx * newRightX + this.vz * newRightZ;
 
-    // Ground contact & crisp GTA-V gravity (NO moon-like floating on jumps or hill crests!)
+    // Ground contact, full 3D terrain slope sampling & crisp GTA-V gravity!
     const groundCenter = Math.max(-0.55, getGroundHeight(this.x, this.z));
+    const slopeAhead = Math.max(-0.55, getGroundHeight(this.x + newSin * 2.2, this.z + newCos * 2.2));
+    const slopeBehind = Math.max(-0.55, getGroundHeight(this.x - newSin * 2.2, this.z - newCos * 2.2));
+    // Local +X is LEFT side of car (newLeftX = newCos, newLeftZ = -newSin)
+    const slopeLeft = Math.max(-0.55, getGroundHeight(this.x + newCos * 1.15, this.z - newSin * 1.15));
+    const slopeRight = Math.max(-0.55, getGroundHeight(this.x - newCos * 1.15, this.z + newSin * 1.15));
+
+    // Exact right-handed Euler slopes matching laferrari.ts (X pitch: nose up = negative; Z roll: left up = positive!)
+    const rawTerrainPitch = Math.max(-0.78, Math.min(0.78, -Math.atan2(slopeAhead - slopeBehind, 4.4)));
+    const rawTerrainRoll = Math.max(-0.78, Math.min(0.78, Math.atan2(slopeLeft - slopeRight, 2.3)));
+
+    // Anti-clip lift along steep mountain faces so the car's sills & rear diffuser never bury into slopes!
+    const tiltMag = Math.min(0.82, Math.hypot(rawTerrainPitch, rawTerrainRoll));
+    const slopeLift = this.surface === 'road' ? 0 : Math.sin(tiltMag) * 0.42;
     const roadOffset = this.surface === 'road' ? 0.33 : 0.08;
-    const targetY = Math.max(0.32, groundCenter + roadOffset);
+    const targetY = Math.max(0.32, groundCenter + roadOffset + slopeLift);
 
     if (this.y < targetY) {
       this.y = targetY;
@@ -696,6 +725,16 @@ export class CarPhysics {
       this.vy = 0;
     }
 
+    // Subtle lateral downhill gravity pull on steep mountain side-slopes (>18%)
+    if (!this.isAirborne && this.surface !== 'road') {
+      const sinRoll = Math.sin(rawTerrainRoll);
+      if (Math.abs(sinRoll) > 0.18) {
+        // Positive roll = left side higher -> gravity pulls RIGHT (-newLeftX = -newCos, -newLeftZ = +newSin)
+        this.vx -= newCos * sinRoll * 4.5 * clampedDt;
+        this.vz += newSin * sinRoll * 4.5 * clampedDt;
+      }
+    }
+
     // Per-wheel terrain sample for grounded visual wheel travel
     const hw = CAR_SPECS.trackFront * 0.5;
     const hf = CAR_SPECS.wheelbase * 0.5;
@@ -713,21 +752,22 @@ export class CarPhysics {
       this.wheelTravel[i] += (targetTravel - this.wheelTravel[i]) * Math.min(1, 18 * clampedDt);
     }
 
-    // Smooth critically-damped chassis weight transfer (pitch & roll)
+    // Smooth critically-damped 3D chassis alignment + weight transfer (pitch & roll)
     const speedDelta = Math.max(-25, Math.min(25, (postFwd - this.prevSpeedMs) / clampedDt));
     const latAccel = Math.max(-22, Math.min(22, (postLat - this.prevLatVel) / clampedDt + postFwd * this.yawRate));
     this.prevSpeedMs = postFwd;
     this.prevLatVel = postLat;
 
-    const slopeAhead = getGroundHeight(this.x + newSin * 2.2, this.z + newCos * 2.2);
-    const slopeBehind = getGroundHeight(this.x - newSin * 2.2, this.z - newCos * 2.2);
-    const terrainPitch = Math.max(-0.18, Math.min(0.18, -Math.atan2(slopeAhead - slopeBehind, 4.4)));
+    const airPitch = Math.max(-0.42, Math.min(0.42, -Math.atan2(this.vy, Math.max(8, Math.abs(postFwd)))));
+    const targetPitch = this.isAirborne
+      ? airPitch
+      : rawTerrainPitch + Math.max(-0.042, Math.min(0.042, -speedDelta * 0.0024));
+    const targetRoll = this.isAirborne
+      ? 0
+      : rawTerrainRoll + Math.max(-0.052, Math.min(0.052, -latAccel * 0.0018));
 
-    const targetPitch = terrainPitch + Math.max(-0.042, Math.min(0.042, -speedDelta * 0.0024));
-    const targetRoll = Math.max(-0.052, Math.min(0.052, -latAccel * 0.0018));
-
-    const springK = 85;
-    const dampC = 14.5; // critically damped — zero floaty oscillation!
+    const springK = 140;
+    const dampC = 21.5; // crisp, critically damped terrain hug — zero lag & zero oscillation!
     this.pitchVel += ((targetPitch - this.pitchRad) * springK - this.pitchVel * dampC) * clampedDt;
     this.pitchRad += this.pitchVel * clampedDt;
     this.rollVel += ((targetRoll - this.rollRad) * springK - this.rollVel * dampC) * clampedDt;

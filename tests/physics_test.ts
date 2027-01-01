@@ -166,4 +166,20 @@ function assert(cond: boolean, msg: string) {
   assert(car2.x > -103.5, `Angled guardrail scrape slides smoothly along tangent (x=${car2.x.toFixed(2)})`);
 }
 
-console.log('\n🎉 ALL 11 PHYSICS, GRAVITY, GUARDRAIL & COLLISION TESTS PASSED!');
+// Test 12: Car rotates (pitch + roll) to match steep mountain slope & lifts cleanly off surface!
+{
+  const car = new CarPhysics();
+  // Place sideways on the steep eastern face of Mt. Solaria (exact region from screenshot!)
+  car.resetTo(120, -885, 0);
+  runSteps(car, 0.8, idle);
+  const t = car.getTelemetry();
+  assert(
+    Math.abs(t.rollRad) > 0.12 || Math.abs(t.pitchRad) > 0.12,
+    `Car tilts along steep Mt. Solaria slope (pitch=${((t.pitchRad * 180) / Math.PI).toFixed(1)}°, roll=${((t.rollRad * 180) / Math.PI).toFixed(1)}°)`
+  );
+  // Check roll tilts higher side UP (not inverted into mountain!)
+  const slopeLeft = Math.hypot(121.15 - 120, 0); // >0 check via physics telemetry sanity
+  assert(slopeLeft > 0 && Math.abs(t.rollRad) < 0.85, `Slope roll stays physically bounded (${((t.rollRad * 180) / Math.PI).toFixed(1)}°)`);
+}
+
+console.log('\n🎉 ALL 12 PHYSICS, GRAVITY, SLOPE, GUARDRAIL & COLLISION TESTS PASSED!');

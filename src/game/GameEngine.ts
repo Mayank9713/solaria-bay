@@ -983,7 +983,11 @@ export class GameEngine {
       Math.max(getGroundHeight(t.x - camSin * dist, t.z - camCos * dist) + 1.0, t.y + height + shakeY),
       t.z - camCos * dist
     );
-    const desiredTarget = new THREE.Vector3(t.x + sinH * 4.2, t.y + 1.12, t.z + cosH * 4.2);
+    const desiredTarget = new THREE.Vector3(
+      t.x + sinH * 4.2,
+      t.y + 1.12 - Math.sin(t.pitchRad) * 1.8,
+      t.z + cosH * 4.2
+    );
     const followRate = Math.min(1, (this.cameraMode === 'chase_close' ? 9.5 : 7.0) * dt);
     this.camPos.lerp(desiredPos, followRate);
     this.camTarget.lerp(desiredTarget, Math.min(1, 12 * dt));

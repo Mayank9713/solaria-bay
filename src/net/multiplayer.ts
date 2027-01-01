@@ -580,7 +580,7 @@ export class MultiplayerClient {
       }
 
       rv.carGroup.position.set(rv.curCarX, rv.curCarY, rv.curCarZ);
-      rv.carGroup.rotation.set(tg.pitchRad * 0.6, rv.curCarHeading, -tg.rollRad * 0.6, 'YXZ');
+      rv.carGroup.rotation.set(tg.pitchRad, rv.curCarHeading, tg.rollRad, 'YXZ');
       rv.brakeMat.emissiveIntensity = tg.brake > 0.15 ? 2.8 : 0.4;
       rv.headMat.emissiveIntensity = tg.headlightsOn ? 2.6 : 0.25;
 
