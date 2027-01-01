@@ -261,30 +261,86 @@ export class GameHUD {
         </div>
       </div>
 
-      <!-- Pro Racing Mobile Touch Controls (comfortable thumb zones, safe-area aware, slide-to-steer!) -->
+      <!-- CarX Street-style Mobile Racing UI (shown cleanly whenever Touch Controls are ON!) -->
       <div class="touch-controls" id="touch-controls">
-        <div class="touch-left-cluster">
-          <button class="touch-btn touch-exit-pill" id="tc-exit" aria-label="Exit or enter car">EXIT / F</button>
-          <div class="touch-steer-pad" id="tc-steer-pad">
-            <button class="touch-btn touch-steer-btn" data-tc="left" aria-label="Steer left">◀</button>
-            <button class="touch-btn touch-steer-btn" data-tc="right" aria-label="Steer right">▶</button>
+        <!-- Top-Right Circular Analog Tachometer / Speedometer Gauge -->
+        <div class="mobile-gauge" id="mobile-gauge">
+          <svg viewBox="0 0 160 160" class="mobile-gauge-svg">
+            <!-- Translucent frosted circular dial backing -->
+            <circle cx="80" cy="80" r="64" fill="rgba(16, 22, 32, 0.42)" stroke="rgba(255,255,255,0.48)" stroke-width="1.8" />
+            <!-- Outer HY-KERS / NITRO background track (right/bottom arc) -->
+            <path d="M 80 8 A 72 72 0 1 1 20 120" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4.5" stroke-linecap="round" />
+            <!-- Zero-cost outer cyan glow halo -->
+            <path id="mg-nitro-halo" d="M 80 8 A 72 72 0 1 1 20 120" fill="none" stroke="rgba(38,247,200,0.34)" stroke-width="9" stroke-linecap="round" stroke-dasharray="300" stroke-dashoffset="0" />
+            <!-- Outer live cyan HY-KERS / NITRO arc -->
+            <path id="mg-nitro-arc" d="M 80 8 A 72 72 0 1 1 20 120" fill="none" stroke="#26f7c8" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="300" stroke-dashoffset="0" />
+            <!-- Redline RPM arc (8k–10k) -->
+            <path d="M 122 44 A 56 56 0 0 1 131 104" fill="none" stroke="#ff2f40" stroke-width="4.5" stroke-linecap="round" />
+            <!-- Subtle inner tick ring -->
+            <circle cx="80" cy="80" r="56" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-dasharray="2 10.6" />
+            <!-- Scale numbers (0–10 x1000 RPM) -->
+            <g fill="rgba(255,255,255,0.9)" font-size="10.5" font-weight="800" text-anchor="middle" font-family="system-ui, sans-serif">
+              <text x="41" y="106">0</text>
+              <text x="34" y="88">1</text>
+              <text x="37" y="69">2</text>
+              <text x="48" y="51">3</text>
+              <text x="64" y="40">4</text>
+              <text x="82" y="36">5</text>
+              <text x="101" y="41">6</text>
+              <text x="116" y="52">7</text>
+              <text x="124" y="69" fill="#ff7680">8</text>
+              <text x="125" y="89" fill="#ff5560">9</text>
+              <text x="115" y="106" fill="#ff3b4a">10</text>
+            </g>
+            <!-- Sweeping red RPM needle -->
+            <g id="mg-needle" transform="rotate(-128 80 80)">
+              <polygon points="78,84 82,84 80,25" fill="#ff2d3c" />
+              <circle cx="80" cy="80" r="6" fill="#18202c" stroke="#ffffff" stroke-width="1.5" />
+            </g>
+          </svg>
+          <!-- Crisp digital LCD gear + speed box inside dial -->
+          <div class="mg-lcd">
+            <span class="mg-gear" id="mg-gear">1</span>
+            <span class="mg-speed" id="mg-speed">0</span>
+          </div>
+          <div class="mg-unit" id="mg-unit">KM/H</div>
+          <div class="mg-badges">
+            <span class="mg-badge" id="mg-tcs">TCS</span>
+            <span class="mg-badge mg-lights" id="mg-lights">◉</span>
           </div>
         </div>
-        <div class="touch-right-cluster">
-          <div class="touch-action-arc">
-            <button class="touch-btn touch-action-circle touch-drift-btn" data-tc="handbrake" aria-label="Handbrake drift">DRIFT</button>
-            <button class="touch-btn touch-action-circle touch-boost-btn" data-tc="boost" aria-label="Nitro boost">NITRO</button>
+
+        <!-- Bottom-Left: Translucent Glass Steering Pair + Action Circles (NITRO / DRIFT) -->
+        <div class="touch-left-cluster">
+          <button class="touch-btn touch-exit-pill" id="tc-exit" aria-label="Exit or enter car">EXIT / F</button>
+          <div class="touch-left-row">
+            <div class="touch-steer-pad" id="tc-steer-pad">
+              <button class="touch-btn touch-glass-rect touch-steer-btn" data-tc="left" aria-label="Steer left">
+                <svg viewBox="0 0 36 36" class="tc-icon"><path d="M22 9L13 18l9 9M14 9l-9 9 9 9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="touch-btn touch-glass-rect touch-steer-btn" data-tc="right" aria-label="Steer right">
+                <svg viewBox="0 0 36 36" class="tc-icon"><path d="M14 9l9 9-9 9M22 9l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <div class="touch-action-stack">
+              <button class="touch-btn touch-glass-circle touch-boost-btn" data-tc="boost" aria-label="Nitro boost">
+                <svg viewBox="0 0 28 28" class="tc-icon-sm"><path d="M16 3L6 16h7l-1 9 10-13h-7l1-9z" fill="currentColor"/></svg>
+              </button>
+              <button class="touch-btn touch-glass-circle touch-drift-btn" data-tc="handbrake" aria-label="Handbrake drift">
+                <svg viewBox="0 0 28 28" class="tc-icon-sm"><path d="M6 19h16M8 14l4-5 6 1 3 4M7 22h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
           </div>
-          <div class="touch-pedals-row">
-            <button class="touch-btn touch-pedal touch-brake-btn" data-tc="brake" aria-label="Brake or reverse">
-              <span class="pedal-ribs"></span>
-              <span class="pedal-label">BRK</span>
-            </button>
-            <button class="touch-btn touch-pedal touch-gas-btn" data-tc="throttle" aria-label="Accelerate">
-              <span class="pedal-ribs"></span>
-              <span class="pedal-label">GAS</span>
-            </button>
-          </div>
+        </div>
+
+        <!-- Bottom-Right: Vertical Stacked Translucent Glass Pedals (GAS over BRK!) -->
+        <div class="touch-right-cluster" id="tc-pedal-stack">
+          <button class="touch-btn touch-glass-rect touch-gas-btn" data-tc="throttle" aria-label="Accelerate">
+            <svg viewBox="0 0 36 36" class="tc-icon"><path d="M9 17l9-9 9 9M9 26l9-9 9 9" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="touch-btn touch-glass-rect touch-brake-btn" data-tc="brake" aria-label="Brake or reverse">
+            <svg viewBox="0 0 36 36" class="tc-icon"><path d="M9 13l9 9 9-9" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
       </div>
 
@@ -634,8 +690,51 @@ export class GameHUD {
       steerPad.addEventListener('lostpointercapture', releaseSteer);
     }
 
-    // Multi-touch bindings for pedals & action circles (GAS, BRK, NITRO, DRIFT)
-    container.querySelectorAll('[data-tc]:not([data-tc="left"]):not([data-tc="right"])').forEach((btn) => {
+    // Multi-touch slide-to-pedal stack on the right (slide smoothly between GAS & BRK!)
+    const pedalStack = container.querySelector('#tc-pedal-stack') as HTMLElement | null;
+    const gasBtn = container.querySelector('[data-tc="throttle"]') as HTMLElement | null;
+    const brkBtn = container.querySelector('[data-tc="brake"]') as HTMLElement | null;
+    const activePedalPointers = new Map<number, 'throttle' | 'brake'>();
+    const syncPedalVisual = () => {
+      const vals = Array.from(activePedalPointers.values());
+      const g = vals.includes('throttle');
+      const b = vals.includes('brake');
+      this.touchState.throttle = g;
+      this.touchState.brake = b;
+      gasBtn?.classList.toggle('pressed', g);
+      brkBtn?.classList.toggle('pressed', b);
+    };
+    const resolvePedalKey = (clientY: number): 'throttle' | 'brake' => {
+      if (!brkBtn) return 'throttle';
+      const br = brkBtn.getBoundingClientRect();
+      return clientY >= br.top - 6 ? 'brake' : 'throttle';
+    };
+    if (pedalStack) {
+      pedalStack.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        pedalStack.setPointerCapture?.(e.pointerId);
+        activePedalPointers.set(e.pointerId, resolvePedalKey(e.clientY));
+        syncPedalVisual();
+      });
+      pedalStack.addEventListener('pointermove', (e) => {
+        if (!activePedalPointers.has(e.pointerId)) return;
+        e.preventDefault();
+        const k = resolvePedalKey(e.clientY);
+        if (activePedalPointers.get(e.pointerId) !== k) {
+          activePedalPointers.set(e.pointerId, k);
+          syncPedalVisual();
+        }
+      });
+      const releasePedal = (e: PointerEvent) => {
+        if (activePedalPointers.delete(e.pointerId)) syncPedalVisual();
+      };
+      pedalStack.addEventListener('pointerup', releasePedal);
+      pedalStack.addEventListener('pointercancel', releasePedal);
+      pedalStack.addEventListener('lostpointercapture', releasePedal);
+    }
+
+    // Multi-touch bindings for action circles (NITRO, DRIFT)
+    container.querySelectorAll('[data-tc="boost"], [data-tc="handbrake"]').forEach((btn) => {
       const key = (btn as HTMLElement).dataset.tc as keyof TouchInputState;
       const heldIds = new Set<number>();
       const syncBtn = () => {
@@ -1211,6 +1310,33 @@ export class GameHUD {
 
     // Lights button highlight
     this.root.querySelector('#btn-lights')?.classList.toggle('active', t.headlightsOn);
+
+    // Update CarX Street-style circular analog tachometer & digital LCD readout when mobile UI is active
+    if (this.touchEnabled) {
+      const needle = this.root.querySelector('#mg-needle');
+      if (needle) {
+        const deg = -128 + rpmNorm * 256;
+        needle.setAttribute('transform', `rotate(${deg.toFixed(1)} 80 80)`);
+      }
+      const arc = this.root.querySelector('#mg-nitro-arc');
+      const halo = this.root.querySelector('#mg-nitro-halo');
+      if (arc || halo) {
+        const total = 300;
+        const offset = total * (1 - Math.max(0, Math.min(1, t.kersCharge)));
+        arc?.setAttribute('stroke-dashoffset', offset.toFixed(1));
+        halo?.setAttribute('stroke-dashoffset', offset.toFixed(1));
+      }
+      const mgGear = this.root.querySelector('#mg-gear');
+      const mgSpeed = this.root.querySelector('#mg-speed');
+      const mgUnit = this.root.querySelector('#mg-unit');
+      const mgTcs = this.root.querySelector('#mg-tcs');
+      const mgLights = this.root.querySelector('#mg-lights');
+      if (mgGear) mgGear.textContent = t.gear === -1 ? 'R' : t.gear === 0 ? 'N' : String(t.gear);
+      if (mgSpeed) mgSpeed.textContent = String(Math.round(dispSpeed));
+      if (mgUnit) mgUnit.textContent = settings.units === 'mph' ? 'MPH' : 'KM/H';
+      if (mgTcs) mgTcs.classList.toggle('on', settings.tcs);
+      if (mgLights) mgLights.classList.toggle('on', t.headlightsOn);
+    }
 
     // Active race readout
     this.raceBadgeEl.classList.toggle('visible', race !== null);
