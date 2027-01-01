@@ -496,6 +496,7 @@ export class GameEngine {
       this.playerYaw = this.carPhysics.headingRad;
       this.playerSpeedMs = 0;
       this.playerCurAnim = 'idle';
+      this.orbitDist = 2.85;
       this.isOnFoot = true;
       const py = Math.max(0.65, getGroundHeight(this.playerX, this.playerZ));
       this.playerChar.resetTo(this.playerX, py, this.playerZ, this.playerYaw);
@@ -775,13 +776,13 @@ export class GameEngine {
         return;
       }
       if (!this.isDragging) return;
-      if (this.mode !== 'photo' && this.cameraMode !== 'orbit') return;
+      if (this.mode !== 'photo' && this.cameraMode !== 'orbit' && !this.isOnFoot) return;
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
       this.orbitYaw -= dx * 0.0065 * this.settings.cameraSensitivity;
-      this.orbitPitch = Math.max(0.05, Math.min(0.85, this.orbitPitch + dy * 0.005));
+      this.orbitPitch = Math.max(0.02, Math.min(0.85, this.orbitPitch + dy * 0.005));
     });
     document.addEventListener('pointerlockchange', () => {
       this.mouseLookLocked = document.pointerLockElement === el;
@@ -789,8 +790,8 @@ export class GameEngine {
     el.addEventListener(
       'wheel',
       (e) => {
-        if (this.mode === 'photo' || this.cameraMode === 'orbit') {
-          this.orbitDist = Math.max(3.6, Math.min(18, this.orbitDist + e.deltaY * 0.006));
+        if (this.mode === 'photo' || this.cameraMode === 'orbit' || this.isOnFoot) {
+          this.orbitDist = Math.max(this.isOnFoot ? 1.8 : 3.6, Math.min(18, this.orbitDist + e.deltaY * 0.006));
         }
       },
       { passive: true }
@@ -1283,14 +1284,30 @@ export class GameEngine {
       this.playerSpeedMs = st.speed;
       this.playerCurAnim = st.anim;
 
-      // Smooth frame-rate-independent third-person chase camera behind character!
-      const camBack = new THREE.Vector3(
-        this.playerX - Math.sin(this.playerYaw) * 4.4,
-        st.y + 2.05,
-        this.playerZ - Math.cos(this.playerYaw) * 4.4
-      );
-      this.camPos.lerp(camBack, 1 - Math.exp(-8.5 * dt));
-      this.camTarget.lerp(new THREE.Vector3(this.playerX, st.y + 1.32, this.playerZ), 1 - Math.exp(-12 * dt));
+      // Smooth frame-rate-independent third-person camera behind character (drag anywhere to orbit front/side/back!)
+      const useOrbit = this.cameraMode === 'orbit' || this.isDragging || this.mouseLookIdleTimer > 0;
+      if (this.isDragging) {
+        this.mouseLookIdleTimer = 3.5;
+      }
+      let camBack: THREE.Vector3;
+      if (useOrbit) {
+        const od = Math.max(1.8, Math.min(6.5, this.orbitDist));
+        camBack = new THREE.Vector3(
+          this.playerX + Math.sin(this.orbitYaw) * Math.cos(this.orbitPitch) * od,
+          Math.max(st.y + 0.5, st.y + 1.15 + Math.sin(this.orbitPitch) * od),
+          this.playerZ + Math.cos(this.orbitYaw) * Math.cos(this.orbitPitch) * od
+        );
+      } else {
+        camBack = new THREE.Vector3(
+          this.playerX - Math.sin(this.playerYaw) * 3.4,
+          st.y + 1.65,
+          this.playerZ - Math.cos(this.playerYaw) * 3.4
+        );
+        this.orbitYaw = this.playerYaw + Math.PI;
+        this.orbitPitch = 0.14;
+      }
+      this.camPos.lerp(camBack, 1 - Math.exp(-9.5 * dt));
+      this.camTarget.lerp(new THREE.Vector3(this.playerX, st.y + 1.24, this.playerZ), 1 - Math.exp(-14 * dt));
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camTarget);
 
