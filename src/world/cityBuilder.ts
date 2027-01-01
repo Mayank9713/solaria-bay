@@ -677,7 +677,7 @@ export class SolariaCityBuilder {
         const podH = Math.min(9.5, b.h * 0.12);
         const podium = new THREE.Mesh(new THREE.BoxGeometry(b.w + 3.0, podH, b.d + 3.0), podiumMat);
         podium.position.y = podH * 0.5;
-        podium.castShadow = true;
+        podium.castShadow = false;
         podium.receiveShadow = true;
         g.add(podium);
 
@@ -727,7 +727,7 @@ export class SolariaCityBuilder {
         const mat = decoMats[idx % decoMats.length];
         const main = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), mat);
         main.position.y = b.h * 0.5;
-        main.castShadow = true;
+        main.castShadow = false;
         main.receiveShadow = true;
         g.add(main);
 
@@ -759,7 +759,7 @@ export class SolariaCityBuilder {
           new THREE.MeshStandardMaterial({ color: b.colorHex, roughness: 0.68 })
         );
         base.position.y = wallH * 0.5;
-        base.castShadow = true;
+        base.castShadow = false;
         base.receiveShadow = true;
         g.add(base);
 
@@ -771,7 +771,7 @@ export class SolariaCityBuilder {
         );
         arch.position.y = wallH;
         arch.scale.set(1, 0.55, 1);
-        arch.castShadow = true;
+        arch.castShadow = false;
         g.add(arch);
 
         const stripe = new THREE.Mesh(
@@ -1139,15 +1139,14 @@ export class SolariaCityBuilder {
     // 1. Twisting Glass Megatower
     // 2. Tapered Obelisk Glass Spire
     // 3. Sleek Cylindrical Bronze Tower
-    const twistMat = new THREE.MeshPhysicalMaterial({
+    const twistMat = new THREE.MeshStandardMaterial({
       map: textures.skyscraperGlass[0],
       emissiveMap: textures.skyscraperEmissive[0],
       emissive: new THREE.Color(0xffffff),
       emissiveIntensity: 0.18,
       metalness: 0.72,
-      roughness: 0.14,
-      clearcoat: 0.85,
-      envMapIntensity: 1.5,
+      roughness: 0.16,
+      envMapIntensity: 1.35,
     });
     this.nightEmissiveMats.push({ mat: twistMat, dayVal: 0.12, nightVal: 1.5 });
 
@@ -1158,7 +1157,7 @@ export class SolariaCityBuilder {
       const seg = new THREE.Mesh(new THREE.BoxGeometry(segW, 19, segW), twistMat);
       seg.position.y = 9.5 + s * 19;
       seg.rotation.y = s * 0.11;
-      seg.castShadow = true;
+      seg.castShadow = false;
       seg.receiveShadow = true;
       twistTower.add(seg);
     }
@@ -1176,21 +1175,20 @@ export class SolariaCityBuilder {
     this.group.add(twistTower);
 
     // 2. Tapered Obelisk Glass Spire (downtown skyline icon)
-    const obMat = new THREE.MeshPhysicalMaterial({
+    const obMat = new THREE.MeshStandardMaterial({
       map: textures.skyscraperGlass[1],
       emissiveMap: textures.skyscraperEmissive[1],
       emissive: new THREE.Color(0xffffff),
       emissiveIntensity: 0.16,
       metalness: 0.7,
-      roughness: 0.15,
-      clearcoat: 0.8,
+      roughness: 0.18,
     });
     this.nightEmissiveMats.push({ mat: obMat, dayVal: 0.1, nightVal: 1.4 });
     const obTower = new THREE.Group();
     obTower.position.set(-170, 0.65, 670);
     const obShaft = new THREE.Mesh(new THREE.CylinderGeometry(11, 20, 148, 8), obMat);
     obShaft.position.y = 74;
-    obShaft.castShadow = true;
+    obShaft.castShadow = false;
     obTower.add(obShaft);
     const obCrown = new THREE.Mesh(new THREE.ConeGeometry(11, 32, 8), obMat);
     obCrown.position.y = 164;
@@ -1198,20 +1196,19 @@ export class SolariaCityBuilder {
     this.group.add(obTower);
 
     // 3. Cylindrical Warm Bronze Tower
-    const bronzeMat = new THREE.MeshPhysicalMaterial({
+    const bronzeMat = new THREE.MeshStandardMaterial({
       color: 0x6b4c3b,
       map: textures.skyscraperGlass[2],
       emissiveMap: textures.skyscraperEmissive[2],
       emissive: new THREE.Color(0xffdfa8),
       emissiveIntensity: 0.14,
       metalness: 0.78,
-      roughness: 0.2,
-      clearcoat: 0.7,
+      roughness: 0.22,
     });
     this.nightEmissiveMats.push({ mat: bronzeMat, dayVal: 0.1, nightVal: 1.3 });
     const cyl = new THREE.Mesh(new THREE.CylinderGeometry(17, 19, 118, 24), bronzeMat);
     cyl.position.set(-30, 59.65, 810);
-    cyl.castShadow = true;
+    cyl.castShadow = false;
     this.group.add(cyl);
   }
 

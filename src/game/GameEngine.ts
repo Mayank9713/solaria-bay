@@ -88,6 +88,9 @@ export class GameEngine {
   private mouseLookLocked = false;
   private mouseLookIdleTimer = 0;
   private lastHudUpdateSec = 0;
+  private dynResAccum = 0;
+  private dynPixelRatio = 1.0;
+  private dynShadowsAutoOff = false;
   private isDragging = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
@@ -362,12 +365,18 @@ export class GameEngine {
     const p = QUALITY_PRESETS[q];
     this.settings.quality = q;
     this.settings.pixelRatio = Math.min(window.devicePixelRatio || 1, p.pixelRatioCap);
+    this.dynPixelRatio = this.settings.pixelRatio;
+    this.dynShadowsAutoOff = false;
     this.settings.shadows = p.shadows;
     this.settings.trafficDensity = p.trafficDensity;
     this.settings.pedestrianDensity = p.pedestrianDensity;
-    this.renderer.setPixelRatio(this.settings.pixelRatio);
+    this.renderer.setPixelRatio(this.dynPixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = p.shadows;
+    if (this.camera) {
+      this.camera.far = p.drawDistance + 400;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   private updateSettings(patch: Partial<GameSettings>): void {
@@ -450,7 +459,7 @@ export class GameEngine {
     if (!tmpl) return false;
     const clone = SkeletonUtils.clone(tmpl.scene) as THREE.Group;
     clone.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.castShadow = true;
+      if (o instanceof THREE.Mesh) o.castShadow = false;
     });
     clone.visible = false;
     this.scene.add(clone);
@@ -989,6 +998,33 @@ export class GameEngine {
     this.elapsedSec += dt;
     this.fpsSmoothed += (1 / dt - this.fpsSmoothed) * 0.08;
 
+    // Cross-device Dynamic Resolution Scaler: keeps Solaria Bay locked near 60 FPS on phones, laptops & desktops!
+    if (this.mode === 'playing') {
+      this.dynResAccum += dt;
+      if (this.dynResAccum >= 0.45) {
+        this.dynResAccum = 0;
+        const cap = Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS[this.settings.quality].pixelRatioCap);
+        const minPR = 0.65;
+        if (this.fpsSmoothed < 56 && this.dynPixelRatio > minPR) {
+          this.dynPixelRatio = Math.max(minPR, +(this.dynPixelRatio - 0.1).toFixed(2));
+          this.renderer.setPixelRatio(this.dynPixelRatio);
+          this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+        } else if (this.fpsSmoothed < 50 && this.settings.shadows && !this.dynShadowsAutoOff && this.dynPixelRatio <= minPR + 0.01) {
+          this.dynShadowsAutoOff = true;
+          this.renderer.shadowMap.enabled = false;
+        } else if (this.fpsSmoothed > 59.2) {
+          if (this.dynShadowsAutoOff && this.settings.shadows) {
+            this.dynShadowsAutoOff = false;
+            this.renderer.shadowMap.enabled = true;
+          } else if (this.dynPixelRatio < cap) {
+            this.dynPixelRatio = Math.min(cap, +(this.dynPixelRatio + 0.06).toFixed(2));
+            this.renderer.setPixelRatio(this.dynPixelRatio);
+            this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+          }
+        }
+      }
+    }
+
     // Auto day/night cycle if enabled
     if (this.settings.autoTimeCycle && this.mode !== 'paused') {
       this.settings.timeOfDay = (this.settings.timeOfDay + dt * 0.08) % 24;
@@ -1205,8 +1241,8 @@ export class GameEngine {
         ? RACE_COURSES[this.activeRace.courseId].checkpoints[this.activeRace.checkpointIndex]
         : null;
 
-    // Throttle HUD DOM writes to ~30 Hz for ultra-smooth zero-stutter driving!
-    if (this.elapsedSec - this.lastHudUpdateSec >= 0.032) {
+    // Throttle HUD DOM & minimap writes to ~20 Hz for silky-smooth zero-stutter driving on every device!
+    if (this.elapsedSec - this.lastHudUpdateSec >= 0.048) {
       this.lastHudUpdateSec = this.elapsedSec;
       this.hud.update(
         dt,

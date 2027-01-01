@@ -82,18 +82,16 @@ export class TrafficAndPedestrians {
     brakeMat: THREE.MeshStandardMaterial;
   } {
     const g = new THREE.Group();
-    const paintMat = new THREE.MeshPhysicalMaterial({
+    const paintMat = new THREE.MeshStandardMaterial({
       color: bodyColor,
-      metalness: 0.4,
-      roughness: 0.2,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.08,
+      metalness: 0.42,
+      roughness: 0.24,
+      envMapIntensity: 1.0,
     });
-    const glassMat = new THREE.MeshPhysicalMaterial({
+    const glassMat = new THREE.MeshStandardMaterial({
       color: 0x0e1824,
-      metalness: 0.2,
-      roughness: 0.06,
-      clearcoat: 1.0,
+      metalness: 0.55,
+      roughness: 0.1,
     });
     const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.65 });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.9 });
@@ -134,14 +132,14 @@ export class TrafficAndPedestrians {
     bodyGeo.rotateY(-Math.PI / 2);
     bodyGeo.translate((width - 0.16) * 0.5, 0, 0);
     const lower = new THREE.Mesh(bodyGeo, paintMat);
-    lower.castShadow = true;
+    lower.castShadow = false;
     g.add(lower);
 
     // Sculpted cabin greenhouse
     if (!isBus) {
       const cab = new THREE.Mesh(new THREE.BoxGeometry(width - 0.28, cabH, cabL), paintMat);
       cab.position.set(0, 0.34 + lowerH + cabH * 0.46, style === 'van' ? -0.15 : -0.18);
-      cab.castShadow = true;
+      cab.castShadow = false;
       g.add(cab);
 
       const glass = new THREE.Mesh(new THREE.BoxGeometry(width - 0.22, cabH * 0.68, cabL - 0.14), glassMat);
@@ -313,7 +311,7 @@ export class TrafficAndPedestrians {
           clone.scale.setScalar(1.0);
           clone.traverse((o) => {
             if (o instanceof THREE.Mesh) {
-              o.castShadow = true;
+              o.castShadow = false;
               const orig = o.material as THREE.MeshStandardMaterial;
               if (orig && orig.clone) {
                 const m = orig.clone();
@@ -368,7 +366,7 @@ export class TrafficAndPedestrians {
             clone.scale.setScalar(0.95 + (idx % 3) * 0.05);
             clone.traverse((o) => {
               if (o instanceof THREE.Mesh) {
-                o.castShadow = true;
+                o.castShadow = false;
                 const m = (o.material as THREE.MeshStandardMaterial).clone();
                 m.color.lerp(new THREE.Color(outfitTints[idx % outfitTints.length]), 0.32);
                 o.material = m;
@@ -461,12 +459,11 @@ export class TrafficAndPedestrians {
             o.castShadow = false; // Saves 240+ shadow-map draw calls/frame for locked 60 FPS!
             const mat = o.material as THREE.MeshStandardMaterial;
             if (mat && /body|paint|main|car/i.test(mat.name || '')) {
-              o.material = new THREE.MeshPhysicalMaterial({
+              o.material = new THREE.MeshStandardMaterial({
                 color: gtColors[idx % gtColors.length],
-                metalness: 0.3,
+                metalness: 0.45,
                 roughness: 0.2,
-                clearcoat: 0.9,
-                clearcoatRoughness: 0.06,
+                envMapIntensity: 1.1,
               });
             }
           });
