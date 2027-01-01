@@ -132,8 +132,8 @@ export class SolariaCityBuilder {
     const cDeepSand = new THREE.Color(0x8c7b52);
     const cBeach = new THREE.Color(0xdec68c);
     const cDesert = new THREE.Color(0xc9a86d);
-    const cDryGrass = new THREE.Color(0x6e7a3b);
-    const cLushGrass = new THREE.Color(0x3a5f28);
+    const cDryGrass = new THREE.Color(0x888f38);
+    const cLushGrass = new THREE.Color(0x527324);
     const cRock = new THREE.Color(0x4c4d56);
     const cPeak = new THREE.Color(0x7d7b82);
     const cUrban = new THREE.Color(0x686e76);

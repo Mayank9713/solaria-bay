@@ -23,6 +23,7 @@ import { MultiplayerClient } from '../net/multiplayer';
 import { SolariaCityBuilder } from '../world/cityBuilder';
 import { CityData, generateCityData, getGroundHeight, getNearestRoadSpawn, NPCS, RACE_COURSES } from '../world/cityLayout';
 import { CoastalOcean } from '../world/ocean';
+import { DynamicGrassField } from '../world/grassField';
 import { SkyAndWeather } from '../world/skyAndWeather';
 import { TrafficAndPedestrians } from '../world/trafficAndPedestrians';
 
@@ -66,6 +67,7 @@ export class GameEngine {
   private readonly cityBuilder: SolariaCityBuilder;
   private readonly sky: SkyAndWeather;
   private readonly ocean: CoastalOcean;
+  private readonly grassField: DynamicGrassField;
   private readonly carPhysics: CarPhysics;
   private readonly carModel: LaFerrariModel;
   private readonly trafficAndPeds: TrafficAndPedestrians;
@@ -216,6 +218,10 @@ export class GameEngine {
     this.cityData = generateCityData();
     this.cityBuilder = new SolariaCityBuilder(this.cityData, textures);
     this.scene.add(this.cityBuilder.group);
+
+    // Living GPU-instanced golden-green wildflower grass field (wind + car contact + wake!)
+    this.grassField = new DynamicGrassField();
+    this.scene.add(this.grassField.mesh);
 
     // Build Hero Ferrari LaFerrari (Bianco Fuji Pearl White) & physics engine
     this.carPhysics = new CarPhysics();
@@ -1181,6 +1187,20 @@ export class GameEngine {
       this.settings.weather,
       telemetry.x,
       telemetry.z
+    );
+    this.grassField.update(
+      dt,
+      this.elapsedSec,
+      telemetry.x,
+      telemetry.y,
+      telemetry.z,
+      telemetry.vx,
+      telemetry.vz,
+      this.settings.weather,
+      this.sky.sunColor,
+      this.sky.hemiLight.color,
+      this.sky.fogColor,
+      fogDensity
     );
 
     // Slight body sheen boost in wet rain
