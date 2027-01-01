@@ -342,7 +342,8 @@ const pinSmoothEnds = (ys: number[]) => {
 pinSmoothEnds(SPINE_CURVE_Y);
 pinSmoothEnds(DESERT_CURVE_Y);
 
-// Precomputed corridor table with tight AABB culling for ultra-fast O(1)-ish flattening!
+  // Precomputed corridor table with tight AABB culling for ultra-fast O(1)-ish flattening!
+  // Expanded 130m culling envelope supports gentle smoothstep(18, 125, d) embankments (zero cliff walls!).
 interface CorridorSeg {
   x1: number;
   z1: number;
@@ -369,10 +370,10 @@ const pushCorridorPolyline = (pts: Array<[number, number]>, ys: number[], closed
     SMOOTH_CORRIDORS.push({
       x1, z1, x2, z2, y1: ys[i], y2: ys[j], dx, dz,
       lenSq: Math.max(1e-6, dx * dx + dz * dz),
-      minX: Math.min(x1, x2) - 68,
-      maxX: Math.max(x1, x2) + 68,
-      minZ: Math.min(z1, z2) - 68,
-      maxZ: Math.max(z1, z2) + 68,
+      minX: Math.min(x1, x2) - 130,
+      maxX: Math.max(x1, x2) + 130,
+      minZ: Math.min(z1, z2) - 130,
+      maxZ: Math.max(z1, z2) + 130,
     });
   }
 };
@@ -420,11 +421,12 @@ export function getGroundHeight(x: number, z: number): number {
     if (t < 0) t = 0;
     else if (t > 1) t = 1;
     const d = Math.hypot(x - (c.x1 + c.dx * t), z - (c.z1 + c.dz * t));
-    if (d < 66) {
-      const w = 1 - smoothstep(18, 66, d);
+    if (d < 125) {
+      // Gentle rolling 107m embankment shoulder (zero harsh vertical walls next to highways!)
+      const w = 1 - smoothstep(18, 125, d);
       if (w > 0) {
         const ySeg = c.y1 + (c.y2 - c.y1) * t;
-        // Sharpen blend weights so intersecting roads & tight corners transition cleanly without bumps
+        // Smooth blend weights so intersecting roads & tight corners transition cleanly without bumps
         const ww = w * w * w + 1e-4;
         wSum += ww;
         wySum += ww * ySeg;

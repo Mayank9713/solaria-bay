@@ -4,17 +4,18 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { DEFAULT_SETTINGS, QUALITY_PRESETS, TELEPORT_SPOTS } from '../config';
 import { createProceduralTextures } from '../textures';
 import {
   ActiveRaceState,
   CameraMode,
+  CarTelemetry,
   DialogueContext,
   GameSettings,
   NPCChoice,
   NPCProfile,
 } from '../types';
+import { StylizedCharacter } from '../character/stylizedCharacter';
 import { GameHUD } from '../ui/hud';
 import { LaFerrariModel } from '../vehicle/laferrari';
 import { CarInput, CarPhysics } from '../vehicle/physics';
@@ -53,15 +54,27 @@ export class GameEngine {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly settings: GameSettings;
 
-  // GTA-V-style On-Foot Exploration State (F key to exit/enter LaFerrari!)
+  // GTA-V/VI-style On-Foot Exploration State (custom dark-jacket character with physics locomotion!)
   private isOnFoot = false;
-  private playerRoot: THREE.Group | null = null;
-  private playerMixer: THREE.AnimationMixer | null = null;
-  private playerActions: { idle?: THREE.AnimationAction; walk?: THREE.AnimationAction; run?: THREE.AnimationAction } = {};
+  private readonly playerChar: StylizedCharacter;
   private playerCurAnim: 'idle' | 'walk' | 'run' = 'idle';
   private playerX = -100;
   private playerZ = 740;
   private playerYaw = Math.PI;
+  private playerSpeedMs = 0;
+
+  // Previous fixed physics tick snapshot for silky sub-step visual interpolation (ZERO stutter!)
+  private prevCarSnap: {
+    x: number;
+    y: number;
+    z: number;
+    headingRad: number;
+    pitchRad: number;
+    rollRad: number;
+    steering: number;
+    wheelSpin: [number, number, number, number];
+    wheelTravel: [number, number, number, number];
+  } | null = null;
 
   private readonly cityData: CityData;
   private readonly cityBuilder: SolariaCityBuilder;
@@ -233,6 +246,11 @@ export class GameEngine {
     this.trafficAndPeds = new TrafficAndPedestrians();
     this.scene.add(this.trafficAndPeds.group);
 
+    // Custom stylized dark-jacket player character (physics-driven locomotion + flowing hair/ribbons!)
+    this.playerChar = new StylizedCharacter();
+    this.playerChar.root.visible = false;
+    this.scene.add(this.playerChar.root);
+
     // Audio engine
     this.audio = new GameAudio();
 
@@ -323,6 +341,14 @@ export class GameEngine {
     // Expose read-only diagnostics handle for smooth automated browser verification
     (window as unknown as Record<string, unknown>).__SOLARIA_DEBUG__ = {
       getTelemetry: () => this.carPhysics.getTelemetry(),
+      getOnFootState: () => ({
+        isOnFoot: this.isOnFoot,
+        x: this.playerX,
+        z: this.playerZ,
+        yaw: this.playerYaw,
+        speed: this.playerSpeedMs,
+        anim: this.playerCurAnim,
+      }),
       getMode: () => this.mode,
       getCameraMode: () => this.cameraMode,
       getFPS: () => Math.round(this.fpsSmoothed),
@@ -459,46 +485,21 @@ export class GameEngine {
     this.hud.showToast(CAMERA_LABELS[this.cameraMode]);
   }
 
-  private ensurePlayerRig(): boolean {
-    if (this.playerRoot) return true;
-    const tmpl = this.trafficAndPeds.getPlayerRigTemplate();
-    if (!tmpl) return false;
-    const clone = SkeletonUtils.clone(tmpl.scene) as THREE.Group;
-    clone.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.castShadow = false;
-    });
-    clone.visible = false;
-    this.scene.add(clone);
-    this.playerRoot = clone;
-    this.playerMixer = new THREE.AnimationMixer(clone);
-    const idleC = tmpl.animations.find((c) => c.name === 'Idle');
-    const walkC = tmpl.animations.find((c) => c.name === 'Walk');
-    const runC = tmpl.animations.find((c) => c.name === 'Run');
-    if (idleC) this.playerActions.idle = this.playerMixer.clipAction(idleC);
-    if (walkC) this.playerActions.walk = this.playerMixer.clipAction(walkC);
-    if (runC) this.playerActions.run = this.playerMixer.clipAction(runC);
-    this.playerActions.idle?.play();
-    return true;
-  }
-
   private toggleEnterExitCar(): void {
     if (this.mode !== 'playing') return;
     if (!this.isOnFoot) {
-      if (!this.ensurePlayerRig()) {
-        this.hud.showToast('Loading character...');
-        return;
-      }
       // Step out on the driver's left side of the LaFerrari!
       const sinH = Math.sin(this.carPhysics.headingRad);
       const cosH = Math.cos(this.carPhysics.headingRad);
       this.playerX = this.carPhysics.x + cosH * 2.15;
       this.playerZ = this.carPhysics.z - sinH * 2.15;
       this.playerYaw = this.carPhysics.headingRad;
+      this.playerSpeedMs = 0;
+      this.playerCurAnim = 'idle';
       this.isOnFoot = true;
-      if (this.playerRoot) {
-        this.playerRoot.visible = true;
-        this.playerRoot.position.set(this.playerX, Math.max(0.65, getGroundHeight(this.playerX, this.playerZ)) + 0.08, this.playerZ);
-      }
+      const py = Math.max(0.65, getGroundHeight(this.playerX, this.playerZ));
+      this.playerChar.resetTo(this.playerX, py, this.playerZ, this.playerYaw);
+      this.playerChar.root.visible = true;
       this.hud.showToast('On Foot — WASD Walk • Shift Run • F Enter Car');
       this.hud.setSpeedoVisible(false);
     } else {
@@ -508,7 +509,7 @@ export class GameEngine {
         return;
       }
       this.isOnFoot = false;
-      if (this.playerRoot) this.playerRoot.visible = false;
+      this.playerChar.root.visible = false;
       this.hud.setSpeedoVisible(true);
       this.hud.showToast('Entered Ferrari LaFerrari');
     }
@@ -570,10 +571,11 @@ export class GameEngine {
     const th = useDirect ? headingRad : safe.headingRad;
 
     this.isOnFoot = false;
-    if (this.playerRoot) this.playerRoot.visible = false;
+    this.playerChar.root.visible = false;
     this.hud.setSpeedoVisible(true);
 
     this.carPhysics.resetTo(tx, tz, th);
+    this.prevCarSnap = null;
     this.camPos.set(tx - Math.sin(th) * 8, Math.max(0.65, getGroundHeight(tx, tz)) + 3.5, tz - Math.cos(th) * 8);
     this.hud.showToast(useDirect ? 'Fast Traveled' : 'Fast Traveled to Nearest Road');
   }
@@ -902,8 +904,69 @@ export class GameEngine {
     }
   }
 
-  private updateCamera(dt: number): void {
-    const t = this.carPhysics.getTelemetry();
+  private captureCarSnap(): void {
+    const p = this.carPhysics;
+    if (!this.prevCarSnap) {
+      this.prevCarSnap = {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        headingRad: p.headingRad,
+        pitchRad: p.pitchRad,
+        rollRad: p.rollRad,
+        steering: p.steeringVisual,
+        wheelSpin: [...p.wheelSpin] as [number, number, number, number],
+        wheelTravel: [...p.wheelTravel] as [number, number, number, number],
+      };
+      return;
+    }
+    this.prevCarSnap.x = p.x;
+    this.prevCarSnap.y = p.y;
+    this.prevCarSnap.z = p.z;
+    this.prevCarSnap.headingRad = p.headingRad;
+    this.prevCarSnap.pitchRad = p.pitchRad;
+    this.prevCarSnap.rollRad = p.rollRad;
+    this.prevCarSnap.steering = p.steeringVisual;
+    for (let i = 0; i < 4; i++) {
+      this.prevCarSnap.wheelSpin[i] = p.wheelSpin[i];
+      this.prevCarSnap.wheelTravel[i] = p.wheelTravel[i];
+    }
+  }
+
+  private getInterpolatedTelemetry(base: CarTelemetry, alpha: number): CarTelemetry {
+    const prev = this.prevCarSnap;
+    if (!prev || this.mode !== 'playing') return base;
+    const a = Math.max(0, Math.min(1, alpha));
+    let dH = base.headingRad - prev.headingRad;
+    while (dH > Math.PI) dH -= Math.PI * 2;
+    while (dH < -Math.PI) dH += Math.PI * 2;
+    const wheelSpin: [number, number, number, number] = [
+      prev.wheelSpin[0] + (base.wheelSpin[0] - prev.wheelSpin[0]) * a,
+      prev.wheelSpin[1] + (base.wheelSpin[1] - prev.wheelSpin[1]) * a,
+      prev.wheelSpin[2] + (base.wheelSpin[2] - prev.wheelSpin[2]) * a,
+      prev.wheelSpin[3] + (base.wheelSpin[3] - prev.wheelSpin[3]) * a,
+    ];
+    const wheelTravel: [number, number, number, number] = [
+      prev.wheelTravel[0] + (base.wheelTravel[0] - prev.wheelTravel[0]) * a,
+      prev.wheelTravel[1] + (base.wheelTravel[1] - prev.wheelTravel[1]) * a,
+      prev.wheelTravel[2] + (base.wheelTravel[2] - prev.wheelTravel[2]) * a,
+      prev.wheelTravel[3] + (base.wheelTravel[3] - prev.wheelTravel[3]) * a,
+    ];
+    return {
+      ...base,
+      x: prev.x + (base.x - prev.x) * a,
+      y: prev.y + (base.y - prev.y) * a,
+      z: prev.z + (base.z - prev.z) * a,
+      headingRad: prev.headingRad + dH * a,
+      pitchRad: prev.pitchRad + (base.pitchRad - prev.pitchRad) * a,
+      rollRad: prev.rollRad + (base.rollRad - prev.rollRad) * a,
+      steering: prev.steering + (base.steering - prev.steering) * a,
+      wheelSpin,
+      wheelTravel,
+    };
+  }
+
+  private updateCamera(dt: number, t: CarTelemetry): void {
     const sinH = Math.sin(t.headingRad);
     const cosH = Math.cos(t.headingRad);
 
@@ -914,7 +977,7 @@ export class GameEngine {
         : this.cameraMode === 'cockpit'
         ? 64 + (t.speedKmh / 320) * 8
         : 54 + (t.speedKmh / 320) * 14 + (t.boostActive ? 4 : 0);
-    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 5 * dt);
+    this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-5.5 * dt));
     this.camera.updateProjectionMatrix();
 
     // Camera shake decay on collisions
@@ -941,7 +1004,7 @@ export class GameEngine {
         getGroundHeight(cx, cz) + 0.35,
         t.y + 0.7 + Math.sin(this.orbitPitch) * this.orbitDist
       );
-      this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, 10 * dt));
+      this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-10 * dt));
       this.camera.lookAt(t.x, t.y + 0.72, t.z);
       return;
     }
@@ -972,12 +1035,13 @@ export class GameEngine {
       return;
     }
 
-    // Smooth Spring Chase Camera with optional Ctrl Mouse-Lock Free-Look (GTA V style!)
+    // Smooth Spring Chase Camera with frame-rate-independent exponential damping & optional Ctrl Mouse-Lock!
     if (this.mouseLookIdleTimer > 0) {
       this.mouseLookIdleTimer = Math.max(0, this.mouseLookIdleTimer - dt);
     } else if (!this.mouseLookLocked && Math.abs(t.speedKmh) > 8) {
-      this.mouseLookYawOffset += (0 - this.mouseLookYawOffset) * Math.min(1, 3.5 * dt);
-      this.mouseLookPitchOffset += (0 - this.mouseLookPitchOffset) * Math.min(1, 3.5 * dt);
+      const lookDecay = 1 - Math.exp(-3.8 * dt);
+      this.mouseLookYawOffset += (0 - this.mouseLookYawOffset) * lookDecay;
+      this.mouseLookPitchOffset += (0 - this.mouseLookPitchOffset) * lookDecay;
     }
     const camHeading = t.headingRad + this.mouseLookYawOffset;
     const camSin = Math.sin(camHeading);
@@ -994,9 +1058,9 @@ export class GameEngine {
       t.y + 1.12 - Math.sin(t.pitchRad) * 1.8,
       t.z + cosH * 4.2
     );
-    const followRate = Math.min(1, (this.cameraMode === 'chase_close' ? 9.5 : 7.0) * dt);
+    const followRate = 1 - Math.exp(-(this.cameraMode === 'chase_close' ? 11.0 : 8.5) * dt);
     this.camPos.lerp(desiredPos, followRate);
-    this.camTarget.lerp(desiredTarget, Math.min(1, 12 * dt));
+    this.camTarget.lerp(desiredTarget, 1 - Math.exp(-15 * dt));
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
   }
@@ -1061,12 +1125,13 @@ export class GameEngine {
     this.hud.setRemotePlayerDots(remoteDots);
     const allCarColliders = remoteColliders.length > 0 ? trafficColliders.concat(remoteColliders) : trafficColliders;
 
-    // Fixed 120 Hz physics substeps for buttery deterministic hypercar dynamics
+    // Fixed 120 Hz physics substeps with sub-step visual interpolation (silky zero-judder motion!)
+    const fixedStep = 1 / 120;
     if (this.mode === 'playing') {
       const input = this.sampleInput();
-      const fixedStep = 1 / 120;
       this.physicsAccum = Math.min(0.05, this.physicsAccum + dt);
       while (this.physicsAccum >= fixedStep) {
+        this.captureCarSnap();
         const hit = this.carPhysics.step(
           fixedStep,
           input,
@@ -1127,24 +1192,18 @@ export class GameEngine {
 
     this.updateParticles(simDt);
 
-    const telemetry = this.carPhysics.getTelemetry();
+    const telemetry = this.getInterpolatedTelemetry(this.carPhysics.getTelemetry(), this.physicsAccum / fixedStep);
     this.carModel.update(telemetry, this.elapsedSec, isNightOrRain);
 
     // Broadcast local player car/on-foot state to multiplayer room at 20 Hz
     if (this.mp.status.state === 'online') {
       const onFoot = this.isOnFoot;
-      const footSpd = Math.hypot(
-        (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
-          (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0),
-        0
-      );
-      const footRun = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
       this.mp.sendState({
         x: onFoot ? this.playerX : telemetry.x,
-        y: onFoot ? Math.max(0.65, getGroundHeight(this.playerX, this.playerZ)) + 0.08 : telemetry.y,
+        y: onFoot ? Math.max(0.65, getGroundHeight(this.playerX, this.playerZ)) + 0.04 : telemetry.y,
         z: onFoot ? this.playerZ : telemetry.z,
-        vx: onFoot ? 0 : telemetry.vx,
-        vz: onFoot ? 0 : telemetry.vz,
+        vx: onFoot ? this.playerChar.vx : telemetry.vx,
+        vz: onFoot ? this.playerChar.vz : telemetry.vz,
         headingRad: onFoot ? this.playerYaw : telemetry.headingRad,
         pitchRad: onFoot ? 0 : telemetry.pitchRad,
         rollRad: onFoot ? 0 : telemetry.rollRad,
@@ -1153,7 +1212,7 @@ export class GameEngine {
         headlightsOn: telemetry.headlightsOn,
         brake: telemetry.brake,
         onFoot,
-        anim: onFoot ? (footSpd > 0.1 ? (footRun ? 'run' : 'walk') : 'idle') : 'idle',
+        anim: onFoot ? this.playerCurAnim : 'idle',
         carX: telemetry.x,
         carY: telemetry.y,
         carZ: telemetry.z,
@@ -1196,6 +1255,7 @@ export class GameEngine {
       telemetry.z,
       telemetry.vx,
       telemetry.vz,
+      telemetry.headingRad,
       this.settings.weather,
       this.sky.sunColor,
       this.sky.hemiLight.color,
@@ -1207,7 +1267,7 @@ export class GameEngine {
     this.carModel.bodyPaintMat.clearcoatRoughness = this.settings.weather === 'rain' ? 0.02 : 0.045;
 
     if (this.mode === 'playing' && this.isOnFoot) {
-      // Smooth third-person on-foot character movement (supports keyboard + touch!)
+      // Physics-driven GTA V/VI-style on-foot locomotion for our custom stylized dark-jacket character!
       const tc = this.hud.touchState;
       const fwd =
         (this.keys.has('KeyW') || this.keys.has('ArrowUp') || tc.throttle ? 1 : 0) -
@@ -1215,42 +1275,34 @@ export class GameEngine {
       const turn =
         (this.keys.has('KeyA') || this.keys.has('ArrowLeft') || tc.left ? 1 : 0) -
         (this.keys.has('KeyD') || this.keys.has('ArrowRight') || tc.right ? 1 : 0);
-      this.playerYaw += turn * 2.4 * dt;
       const run = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || tc.boost;
-      const spd = fwd !== 0 ? (run ? 6.8 : 2.8) * fwd : 0;
-      this.playerX += Math.sin(this.playerYaw) * spd * dt;
-      this.playerZ += Math.cos(this.playerYaw) * spd * dt;
-      const py = Math.max(0.65, getGroundHeight(this.playerX, this.playerZ)) + 0.08;
-      if (this.playerRoot) {
-        this.playerRoot.position.set(this.playerX, py, this.playerZ);
-        this.playerRoot.rotation.y = this.playerYaw + Math.PI;
-      }
-      const want: 'idle' | 'walk' | 'run' = Math.abs(spd) > 4 ? 'run' : Math.abs(spd) > 0.2 ? 'walk' : 'idle';
-      if (want !== this.playerCurAnim) {
-        this.playerActions[this.playerCurAnim]?.fadeOut(0.18);
-        this.playerActions[want]?.reset().fadeIn(0.18).play();
-        this.playerCurAnim = want;
-      }
-      this.playerMixer?.update(dt);
+      const st = this.playerChar.updatePhysics(dt, this.elapsedSec, fwd, turn, run, (x, z) => getGroundHeight(x, z));
+      this.playerX = st.x;
+      this.playerZ = st.z;
+      this.playerYaw = this.playerChar.yaw;
+      this.playerSpeedMs = st.speed;
+      this.playerCurAnim = st.anim;
 
+      // Smooth frame-rate-independent third-person chase camera behind character!
       const camBack = new THREE.Vector3(
-        this.playerX - Math.sin(this.playerYaw) * 4.8,
-        py + 2.3,
-        this.playerZ - Math.cos(this.playerYaw) * 4.8
+        this.playerX - Math.sin(this.playerYaw) * 4.4,
+        st.y + 2.05,
+        this.playerZ - Math.cos(this.playerYaw) * 4.4
       );
-      this.camPos.lerp(camBack, Math.min(1, 8 * dt));
+      this.camPos.lerp(camBack, 1 - Math.exp(-8.5 * dt));
+      this.camTarget.lerp(new THREE.Vector3(this.playerX, st.y + 1.32, this.playerZ), 1 - Math.exp(-12 * dt));
       this.camera.position.copy(this.camPos);
-      this.camera.lookAt(this.playerX, py + 1.35, this.playerZ);
+      this.camera.lookAt(this.camTarget);
 
       // Keep circular minimap & Full Map live-synced to the walking character!
       const footTelemetry = {
         ...telemetry,
         x: this.playerX,
-        y: py,
+        y: st.y,
         z: this.playerZ,
         headingRad: this.playerYaw,
-        speedKmh: Math.abs(spd) * 3.6,
-        speedMs: Math.abs(spd),
+        speedKmh: st.speed * 3.6,
+        speedMs: st.speed,
       };
       this.hud.update(dt, footTelemetry, this.settings, this.cameraMode, this.fpsSmoothed, trafficDots, this.activeRace, null);
       if (this.settings.quality === 'ultra') this.composer.render();
@@ -1258,7 +1310,7 @@ export class GameEngine {
       return;
     }
 
-    this.updateCamera(dt);
+    this.updateCamera(dt, telemetry);
     this.audio.update(telemetry, this.settings, this.settings.weather, this.mode === 'playing');
 
     const nextCp =

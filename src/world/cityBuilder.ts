@@ -120,9 +120,9 @@ export class SolariaCityBuilder {
   private buildIslandTerrain(textures: ProceduralTextureSet): void {
     const width = 2200;
     const depth = 3000;
-    // Balanced 120 × 150 smooth grid (~2.5× faster than 190×240, silky-smooth hills!)
-    const segX = 120;
-    const segZ = 150;
+    // Crisp 220 × 280 terrain mesh (matches DynamicGrassField.sampleRenderedTerrainY 1:1 — zero sunk grass or cliffs!)
+    const segX = 220;
+    const segZ = 280;
     const geom = new THREE.PlaneGeometry(width, depth, segX, segZ);
     geom.rotateX(-Math.PI / 2);
 
@@ -132,10 +132,11 @@ export class SolariaCityBuilder {
     const cDeepSand = new THREE.Color(0x8c7b52);
     const cBeach = new THREE.Color(0xdec68c);
     const cDesert = new THREE.Color(0xc9a86d);
-    const cDryGrass = new THREE.Color(0x888f38);
-    const cLushGrass = new THREE.Color(0x527324);
-    const cRock = new THREE.Color(0x4c4d56);
-    const cPeak = new THREE.Color(0x7d7b82);
+    // Warm sunlit golden-amber & olive meadow ground matching Image 3 (CarX Street!) seamlessly behind far grass!
+    const cDryGrass = new THREE.Color(0x9a7d34);
+    const cLushGrass = new THREE.Color(0x695d24);
+    const cRock = new THREE.Color(0x524c48);
+    const cPeak = new THREE.Color(0x7c756c);
     const cUrban = new THREE.Color(0x686e76);
     const tmp = new THREE.Color();
 
@@ -809,8 +810,139 @@ export class SolariaCityBuilder {
     });
   }
 
+  private createTreeFoliageTexture(kind: 'pine' | 'broadleaf'): THREE.CanvasTexture {
+    const w = 256;
+    const h = 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, w, h);
+
+    let seed = kind === 'pine' ? 314159 : 271828;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    if (kind === 'pine') {
+      // Feathered irregular drooping coastal pine boughs (ZERO cartoon cone look!)
+      ctx.strokeStyle = '#3c2e20';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, h);
+      ctx.lineTo(w * 0.5, 22);
+      ctx.stroke();
+
+      const palette = ['#21331a', '#2b4220', '#385124', '#4a5c24', '#5c6626'];
+      for (let tier = 0; tier < 14; tier++) {
+        const t = tier / 13; // 0 = top, 1 = bottom
+        const cy = 22 + t * 204;
+        const spread = 14 + t * 98 + (rand() - 0.5) * 18;
+        const branches = 5 + Math.floor(t * 7);
+        for (let b = 0; b < branches; b++) {
+          const ang = (rand() - 0.5) * 2.0; // -1..1
+          const bx = w * 0.5 + ang * spread;
+          const by = cy + Math.abs(ang) * (8 + t * 14) + (rand() - 0.5) * 12;
+          const rx = 10 + rand() * 16;
+          const ry = 4.5 + rand() * 6.5;
+          ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+          ctx.beginPath();
+          ctx.ellipse(bx, by, rx, ry, ang * 0.35 + (rand() - 0.5) * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Fine individual needle sprigs around outer edges for airy realistic silhouette!
+      for (let i = 0; i < 160; i++) {
+        const t = rand();
+        const cy = 24 + t * 202;
+        const maxR = 14 + t * 96;
+        const side = rand() > 0.5 ? 1 : -1;
+        const sx = w * 0.5 + side * (maxR * (0.4 + rand() * 0.72));
+        const sy = cy + (rand() - 0.5) * 18;
+        ctx.fillStyle = rand() > 0.35 ? '#4c5e28' : '#2a3d1c';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 2.2 + rand() * 3.5, 6.5 + rand() * 5, (rand() - 0.5) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Airy realistic golden-olive autumn deciduous broadleaf canopy (Image 3 style!)
+      // Subtle internal branching twigs
+      ctx.strokeStyle = '#473625';
+      ctx.lineCap = 'round';
+      for (let b = 0; b < 7; b++) {
+        const ang = -Math.PI * 0.5 + (b - 3) * 0.28 + (rand() - 0.5) * 0.14;
+        const len = 72 + rand() * 68;
+        ctx.lineWidth = 4.5 - rand() * 1.5;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5, h - 18);
+        ctx.quadraticCurveTo(
+          w * 0.5 + Math.cos(ang) * len * 0.45,
+          h - 18 + Math.sin(ang) * len * 0.55,
+          w * 0.5 + Math.cos(ang) * len,
+          h - 18 + Math.sin(ang) * len
+        );
+        ctx.stroke();
+      }
+
+      // Hundreds of tiny layered sunlit golden-olive / warm green leaves with airy sky gaps!
+      const leafCols = ['#4d5422', '#646626', '#7b752a', '#96822f', '#ae8f34', '#3d481e'];
+      for (let i = 0; i < 420; i++) {
+        const a = rand() * Math.PI * 2;
+        const r = Math.pow(rand(), 0.62);
+        const cx = w * 0.5 + Math.cos(a) * r * 106;
+        const cy = h * 0.46 + Math.sin(a) * r * 92;
+        // Skip occasional small patches for realistic sunlit transparency gaps
+        if (Math.hypot(cx - w * 0.5, cy - h * 0.46) > 108) continue;
+        const rw = 4.5 + rand() * 7.2;
+        const rh = 3.2 + rand() * 5.2;
+        ctx.fillStyle = leafCols[Math.floor(rand() * leafCols.length)];
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rw, rh, rand() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private buildCrossedCardGeometry(w: number, h: number, count: number): THREE.BufferGeometry {
+    const planes: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < count; i++) {
+      const p = new THREE.PlaneGeometry(w, h, 1, 1);
+      p.translate(0, h * 0.5, 0);
+      p.rotateY((i / count) * Math.PI);
+      planes.push(p);
+    }
+    const posArr: number[] = [];
+    const uvArr: number[] = [];
+    const idxArr: number[] = [];
+    let offset = 0;
+    for (const g of planes) {
+      const pos = g.attributes.position as THREE.BufferAttribute;
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      const idx = g.index!;
+      for (let i = 0; i < pos.count; i++) {
+        posArr.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+        uvArr.push(uv.getX(i), uv.getY(i));
+      }
+      for (let i = 0; i < idx.count; i++) idxArr.push(idx.getX(i) + offset);
+      offset += pos.count;
+      g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+    merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+    merged.setIndex(idxArr);
+    merged.computeVertexNormals();
+    return merged;
+  }
+
   private buildNaturalVegetationAndRocks(): void {
-    // Seeded placement for 240+ multi-tier coastal pines & 140+ organic boulders!
+    // Seeded placement for 380+ realistic alpha-cutout pines & broadleaf trees + safely cleared rocky outcrops!
     let s = 918273;
     const rng = () => {
       s = (s * 1664525 + 1013904223) >>> 0;
@@ -818,12 +950,12 @@ export class SolariaCityBuilder {
     };
 
     const treeCoords: Array<[number, number, number]> = [];
-    for (let i = 0; i < 900 && treeCoords.length < 340; i++) {
+    for (let i = 0; i < 1100 && treeCoords.length < 380; i++) {
       const x = (rng() - 0.5) * 1650;
       const z = (rng() - 0.5) * 2350;
       const y = getGroundHeight(x, z);
       const sd = getIslandSignedDist(x, z);
-      if (sd > -75 || y < 1.8 || y > 82) continue;
+      if (sd > -75 || y < 1.8 || y > 86) continue;
       if (z > 350 && x > -520 && x < 440) continue;
       if (z > -410 && z < -110 && x > -50 && x < 540) continue;
       if (isInInlandLake(x, z) < 0.25) continue;
@@ -838,78 +970,94 @@ export class SolariaCityBuilder {
           break;
         }
       }
-      if (!nearRoad) treeCoords.push([x, z, 0.85 + rng() * 0.85]);
+      if (!nearRoad) treeCoords.push([x, z, 0.9 + rng() * 0.95]);
     }
 
-    // Split trees into lush tall 3-tier conifer pines AND organic multi-lobe broadleaf trees (Images 1, 2, 4!)
     const pineCoords = treeCoords.filter((_, i) => i % 2 === 0);
     const broadCoords = treeCoords.filter((_, i) => i % 2 === 1);
 
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x563f2c, roughness: 0.94 });
-    const pineDark = new THREE.MeshStandardMaterial({ color: 0x1a3817, roughness: 0.88 });
-    const pineMid = new THREE.MeshStandardMaterial({ color: 0x264e20, roughness: 0.86 });
-    const pineTop = new THREE.MeshStandardMaterial({ color: 0x336328, roughness: 0.84 });
-    const broadMat = new THREE.MeshStandardMaterial({ color: 0x365c26, roughness: 0.88 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3826, roughness: 0.94 });
+    const pineCardMat = new THREE.MeshStandardMaterial({
+      map: this.createTreeFoliageTexture('pine'),
+      alphaTest: 0.34,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
+    const broadCardMat = new THREE.MeshStandardMaterial({
+      map: this.createTreeFoliageTexture('broadleaf'),
+      alphaTest: 0.32,
+      side: THREE.DoubleSide,
+      roughness: 0.88,
+      metalness: 0.0,
+    });
 
     const dummy = new THREE.Object3D();
 
-    // Tall 3-tier coastal conifers (Image 2 & 4!)
-    const pTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.58, 7.5, 6), trunkMat, pineCoords.length);
-    const p1 = new THREE.InstancedMesh(new THREE.ConeGeometry(4.6, 8.2, 7), pineDark, pineCoords.length);
-    const p2 = new THREE.InstancedMesh(new THREE.ConeGeometry(3.6, 7.2, 7), pineMid, pineCoords.length);
-    const p3 = new THREE.InstancedMesh(new THREE.ConeGeometry(2.3, 6.2, 7), pineTop, pineCoords.length);
+    // Realistic feathered coastal conifer pines (3 crossed foliage planes + slender bark trunk — ZERO toy cones!)
+    const pTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.42, 9.2, 6), trunkMat, pineCoords.length);
+    const pFoliage = new THREE.InstancedMesh(this.buildCrossedCardGeometry(11.5, 18.0, 3), pineCardMat, pineCoords.length);
     pineCoords.forEach(([x, z, sc], i) => {
-      const y = getGroundHeight(x, z);
-      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      const y = getGroundHeight(x, z) - 0.35;
+      const ry = rng() * Math.PI * 2;
+      dummy.rotation.set(0, ry, 0);
       dummy.scale.setScalar(sc);
-      dummy.position.set(x, y + 3.4 * sc, z); dummy.updateMatrix(); pTrunk.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, y + 8.0 * sc, z); dummy.updateMatrix(); p1.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, y + 12.6 * sc, z); dummy.updateMatrix(); p2.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, y + 16.6 * sc, z); dummy.updateMatrix(); p3.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, y + 4.4 * sc, z); dummy.updateMatrix(); pTrunk.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, y + 2.4 * sc, z); dummy.updateMatrix(); pFoliage.setMatrixAt(i, dummy.matrix);
     });
-    this.group.add(pTrunk, p1, p2, p3);
+    this.group.add(pTrunk, pFoliage);
 
-    // Organic broadleaf multi-lobe trees (Image 1!)
-    const bTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.62, 5.2, 6), trunkMat, broadCoords.length);
-    const bCanopy = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(4.2, 1), broadMat, broadCoords.length);
+    // Realistic airy golden-olive deciduous broadleaf trees (3 crossed leaf-cluster planes + tapered trunk — ZERO spheres!)
+    const bTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.48, 6.4, 6), trunkMat, broadCoords.length);
+    const bFoliage = new THREE.InstancedMesh(this.buildCrossedCardGeometry(12.2, 11.4, 3), broadCardMat, broadCoords.length);
     broadCoords.forEach(([x, z, sc], i) => {
-      const y = getGroundHeight(x, z);
-      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      const y = getGroundHeight(x, z) - 0.35;
+      const ry = rng() * Math.PI * 2;
+      dummy.rotation.set(0, ry, 0);
       dummy.scale.setScalar(sc);
-      dummy.position.set(x, y + 2.4 * sc, z); dummy.updateMatrix(); bTrunk.setMatrixAt(i, dummy.matrix);
-      dummy.scale.set(sc * 1.18, sc * 0.78, sc * 1.1);
-      dummy.position.set(x, y + 6.8 * sc, z); dummy.updateMatrix(); bCanopy.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, y + 3.0 * sc, z); dummy.updateMatrix(); bTrunk.setMatrixAt(i, dummy.matrix);
+      dummy.scale.set(sc * (0.95 + rng() * 0.25), sc * (0.9 + rng() * 0.3), sc * (0.95 + rng() * 0.25));
+      dummy.position.set(x, y + 4.2 * sc, z); dummy.updateMatrix(); bFoliage.setMatrixAt(i, dummy.matrix);
     });
-    this.group.add(bTrunk, bCanopy);
+    this.group.add(bTrunk, bFoliage);
 
-    // 140 Sculpted Natural Boulders & Rock Outcrops across peaks, hills & desert!
+    // 130 Rugged Displaced Natural Boulders — strictly cleared from ALL roads & guardrails (r*1.5 margin)!
     const rockCoords: Array<[number, number, number, number]> = [];
-    for (let i = 0; i < 420 && rockCoords.length < 140; i++) {
+    for (let i = 0; i < 650 && rockCoords.length < 130; i++) {
       const x = (rng() - 0.5) * 1650;
       const z = (rng() - 0.5) * 2350;
       const y = getGroundHeight(x, z);
-      if (getIslandSignedDist(x, z) > -20 || y < 0.8) continue;
+      const sc = 2.0 + rng() * 5.2;
+      if (getIslandSignedDist(x, z) > -26 || y < 0.8) continue;
       if (z > 360 && x > -510 && x < 430) continue;
       let nearRoad = false;
       for (const r of ROADS) {
         const dx = r.x2 - r.x1, dz = r.z2 - r.z1;
         const t = Math.max(0, Math.min(1, ((x - r.x1) * dx + (z - r.z1) * dz) / (dx * dx + dz * dz)));
-        if (Math.hypot(x - (r.x1 + t * dx), z - (r.z1 + t * dz)) < r.width * 0.5 + 12) {
+        if (Math.hypot(x - (r.x1 + t * dx), z - (r.z1 + t * dz)) < r.width * 0.5 + 16 + sc * 1.65) {
           nearRoad = true;
           break;
         }
       }
-      if (!nearRoad) rockCoords.push([x, z, 2.2 + rng() * 6.5, rng() * Math.PI]);
+      if (!nearRoad) rockCoords.push([x, z, sc, rng() * Math.PI]);
     }
 
-    const rockGeo = new THREE.DodecahedronGeometry(1, 1);
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x726d66, roughness: 0.94, metalness: 0.04 });
+    // Displace boulder vertices organically so they look like weathered coastal granite instead of smooth blobs!
+    const rockGeo = new THREE.DodecahedronGeometry(1, 2);
+    const rPos = rockGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < rPos.count; i++) {
+      const vx = rPos.getX(i), vy = rPos.getY(i), vz = rPos.getZ(i);
+      const n = 0.84 + 0.16 * Math.sin(vx * 3.1 + vy * 2.4) * Math.cos(vz * 2.7 - vx * 1.9);
+      rPos.setXYZ(i, vx * n, vy * (n * 0.82), vz * n);
+    }
+    rockGeo.computeVertexNormals();
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x625a52, roughness: 0.96, metalness: 0.04 });
     const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCoords.length);
     rockCoords.forEach(([x, z, sc, ry], i) => {
       const y = getGroundHeight(x, z);
-      dummy.position.set(x, y + sc * 0.25, z);
-      dummy.rotation.set(rng() * 0.5, ry, rng() * 0.5);
-      dummy.scale.set(sc * 1.35, sc * 0.72, sc * 1.1);
+      dummy.position.set(x, y - sc * 0.05, z);
+      dummy.rotation.set(rng() * 0.4, ry, rng() * 0.4);
+      dummy.scale.set(sc * 1.32, sc * 0.68, sc * 1.08);
       dummy.updateMatrix();
       rockInst.setMatrixAt(i, dummy.matrix);
     });

@@ -7,20 +7,41 @@ import { getGroundHeight, NPCS } from './cityLayout';
 
 interface TrafficCar {
   mesh: THREE.Group;
+  bodyGroup: THREE.Group;
   wheels: THREE.Mesh[];
+  frontPivots: THREE.Group[];
+  wheelRadius: number;
   headlightMat: THREE.MeshStandardMaterial;
   brakeMat: THREE.MeshStandardMaterial;
   x: number;
   z: number;
+  yaw: number;
+  yawRate: number;
+  pitch: number;
+  roll: number;
+  steerAngle: number;
+  suspPhase: number;
   fromIx: number;
   fromIz: number;
   toIx: number;
   toIz: number;
-  progress: number; // 0..1 along current road block edge!
+  nextIx: number;
+  nextIz: number;
+  progress: number; // 0..1 along current road block edge (or curved corner arc!)
+  inCorner: boolean;
+  cornerT: number; // 0..1 along smooth quadratic Bezier turn arc
+  cornerLen: number;
+  cornerP0x: number;
+  cornerP0z: number;
+  cornerP1x: number;
+  cornerP1z: number;
+  cornerP2x: number;
+  cornerP2z: number;
   dirX: number;
   dirZ: number;
   speed: number;
   cruiseSpeed: number;
+  prevSpeed: number;
   vx: number;
   vz: number;
   radius: number;
@@ -77,11 +98,16 @@ export class TrafficAndPedestrians {
     style: 'sedan' | 'suv' | 'coupe' | 'van' | 'bus'
   ): {
     mesh: THREE.Group;
+    bodyGroup: THREE.Group;
     wheels: THREE.Mesh[];
+    frontPivots: THREE.Group[];
+    wheelRadius: number;
     headlightMat: THREE.MeshStandardMaterial;
     brakeMat: THREE.MeshStandardMaterial;
   } {
     const g = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+    g.add(bodyGroup);
     const paintMat = new THREE.MeshStandardMaterial({
       color: bodyColor,
       metalness: 0.42,
@@ -133,33 +159,33 @@ export class TrafficAndPedestrians {
     bodyGeo.translate((width - 0.16) * 0.5, 0, 0);
     const lower = new THREE.Mesh(bodyGeo, paintMat);
     lower.castShadow = false;
-    g.add(lower);
+    bodyGroup.add(lower);
 
     // Sculpted cabin greenhouse
     if (!isBus) {
       const cab = new THREE.Mesh(new THREE.BoxGeometry(width - 0.28, cabH, cabL), paintMat);
       cab.position.set(0, 0.34 + lowerH + cabH * 0.46, style === 'van' ? -0.15 : -0.18);
       cab.castShadow = false;
-      g.add(cab);
+      bodyGroup.add(cab);
 
       const glass = new THREE.Mesh(new THREE.BoxGeometry(width - 0.22, cabH * 0.68, cabL - 0.14), glassMat);
       glass.position.copy(cab.position);
-      g.add(glass);
+      bodyGroup.add(glass);
 
       // Wing mirrors
       for (const sx of [-width * 0.52, width * 0.52]) {
         const mir = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.14), paintMat);
         mir.position.set(sx, 0.34 + lowerH + 0.08, cab.position.z + cabL * 0.35);
-        g.add(mir);
+        bodyGroup.add(mir);
       }
     } else {
       // City Bus tinted panoramic window band
       const winBand = new THREE.Mesh(new THREE.BoxGeometry(width + 0.04, 1.05, len - 0.6), glassMat);
       winBand.position.set(0, 1.85, 0);
-      g.add(winBand);
+      bodyGroup.add(winBand);
       const roof = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.26, len - 0.2), new THREE.MeshStandardMaterial({ color: 0xeaeef2, roughness: 0.4 }));
       roof.position.set(0, 0.34 + lowerH + 0.12, 0);
-      g.add(roof);
+      bodyGroup.add(roof);
     }
 
     // Bumpers & Grille
@@ -167,7 +193,7 @@ export class TrafficAndPedestrians {
     fBumper.position.set(0, 0.44, hl + 0.06);
     const rBumper = fBumper.clone();
     rBumper.position.set(0, 0.44, -hl - 0.06);
-    g.add(fBumper, rBumper);
+    bodyGroup.add(fBumper, rBumper);
 
     // Headlights & Taillights
     for (const sx of [-width * 0.34, width * 0.34]) {
@@ -175,32 +201,42 @@ export class TrafficAndPedestrians {
       h.position.set(sx, isBus ? 0.78 : 0.68, hl + 0.07);
       const t = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.15, 0.08), brakeMat);
       t.position.set(sx, isBus ? 0.9 : 0.72, -hl - 0.07);
-      g.add(h, t);
+      bodyGroup.add(h, t);
     }
 
-    // 4 detailed wheels with metallic rims
+    // 4 detailed wheels with metallic rims (front wheels pivot to steer around curved corners!)
     const wheels: THREE.Mesh[] = [];
+    const frontPivots: THREE.Group[] = [];
     const wR = isBus ? 0.46 : 0.34;
     const wGeo = new THREE.CylinderGeometry(wR, wR, 0.28, 14);
     wGeo.rotateZ(Math.PI / 2);
     const rGeo = new THREE.CylinderGeometry(wR * 0.62, wR * 0.62, 0.3, 10);
     rGeo.rotateZ(Math.PI / 2);
     const wz = isBus ? 3.1 : len * 0.31;
-    for (const [wx, z] of [
-      [-width * 0.48, wz],
-      [width * 0.48, wz],
-      [-width * 0.48, -wz],
-      [width * 0.48, -wz],
-    ]) {
+    const wheelSpecs: Array<[number, number, boolean]> = [
+      [-width * 0.48, wz, true],
+      [width * 0.48, wz, true],
+      [-width * 0.48, -wz, false],
+      [width * 0.48, -wz, false],
+    ];
+    for (const [wx, z, isFront] of wheelSpecs) {
       const w = new THREE.Mesh(wGeo, tireMat);
-      w.position.set(wx, wR, z);
       const rim = new THREE.Mesh(rGeo, rimMat);
       w.add(rim);
-      g.add(w);
+      if (isFront) {
+        const pivot = new THREE.Group();
+        pivot.position.set(wx, wR, z);
+        pivot.add(w);
+        g.add(pivot);
+        frontPivots.push(pivot);
+      } else {
+        w.position.set(wx, wR, z);
+        g.add(w);
+      }
       wheels.push(w);
     }
 
-    return { mesh: g, wheels, headlightMat, brakeMat };
+    return { mesh: g, bodyGroup, wheels, frontPivots, wheelRadius: wR, headlightMat, brakeMat };
   }
 
   private pickNextEdge(curIx: number, curIz: number, prevIx: number, prevIz: number): [number, number] {
@@ -260,31 +296,51 @@ export class TrafficAndPedestrians {
         if (idx >= 26) break;
 
         const [toIx, toIz] = this.pickNextEdge(ix, iz, -1, -1);
-        const startT = 0.25 + (idx % 3) * 0.22;
+        const [nextIx, nextIz] = this.pickNextEdge(toIx, toIz, ix, iz);
+        const startT = 0.22 + (idx % 3) * 0.2;
         const pos = this.getEdgeLaneWorld(ix, iz, toIx, toIz, startT);
 
         const style = idx === 3 || idx === 15 ? 'bus' : styles[idx % styles.length];
         const color = style === 'bus' ? 0x1e5c8a : colors[(idx * 3) % colors.length];
         const built = this.createDetailedTrafficMesh(color, style);
         const cruise = style === 'bus' ? 9.5 : 11.5 + (idx % 5) * 1.9;
+        const startYaw = Math.atan2(pos.dirX, pos.dirZ);
 
-        built.mesh.position.set(pos.x, Math.max(0.65, getGroundHeight(pos.x, pos.z)) + 0.18, pos.z);
-        built.mesh.rotation.y = Math.atan2(pos.dirX, pos.dirZ);
+        built.mesh.position.set(pos.x, Math.max(0.65, getGroundHeight(pos.x, pos.z)) + 0.04, pos.z);
+        built.mesh.rotation.y = startYaw;
         this.group.add(built.mesh);
 
         this.traffic.push({
           ...built,
           x: pos.x,
           z: pos.z,
+          yaw: startYaw,
+          yawRate: 0,
+          pitch: 0,
+          roll: 0,
+          steerAngle: 0,
+          suspPhase: idx * 1.37,
           fromIx: ix,
           fromIz: iz,
           toIx,
           toIz,
+          nextIx,
+          nextIz,
           progress: startT,
+          inCorner: false,
+          cornerT: 0,
+          cornerLen: 20,
+          cornerP0x: pos.x,
+          cornerP0z: pos.z,
+          cornerP1x: pos.x,
+          cornerP1z: pos.z,
+          cornerP2x: pos.x,
+          cornerP2z: pos.z,
           dirX: pos.dirX,
           dirZ: pos.dirZ,
           speed: cruise,
           cruiseSpeed: cruise,
+          prevSpeed: cruise,
           vx: pos.dirX * cruise,
           vz: pos.dirZ * cruise,
           radius: style === 'bus' ? 4.4 : 2.35,
@@ -467,10 +523,13 @@ export class TrafficAndPedestrians {
               });
             }
           });
-          // Replace box mesh cleanly with real GT supercar!
+          // Replace box mesh cleanly with real GT supercar inside bodyGroup so pitch/roll/bob animate!
+          tc.bodyGroup.clear();
           tc.mesh.clear();
-          tc.mesh.add(clone);
+          tc.bodyGroup.add(clone);
+          tc.mesh.add(tc.bodyGroup);
           tc.wheels = [];
+          tc.frontPivots = [];
         });
       },
       undefined,
@@ -499,6 +558,8 @@ export class TrafficAndPedestrians {
     const signalLines = [740, 600];
     const signalCrossXs = [-100, 40];
 
+    const TURN_SETBACK = 13.5; // Smooth quadratic Bezier corner arc radius inside intersections
+
     for (let i = 0; i < this.traffic.length; i++) {
       const t = this.traffic[i];
       if (i >= activeTrafficCount) {
@@ -507,24 +568,33 @@ export class TrafficAndPedestrians {
       }
       t.mesh.visible = true;
 
-      // Smart braking check against player ahead
+      // Proportional car-following target speed (smooth gradual braking, never abrupt binary snaps!)
+      let desiredSpeed = t.cruiseSpeed;
+      let brakingHard = false;
+
+      // Player ahead in lane
       const toPlayerX = carX - t.x;
       const toPlayerZ = carZ - t.z;
       const fwdDist = toPlayerX * t.dirX + toPlayerZ * t.dirZ;
       const latDist = Math.abs(toPlayerX * -t.dirZ + toPlayerZ * t.dirX);
-      let mustBrake = fwdDist > 0 && fwdDist < 16 && latDist < 3.4;
+      if (fwdDist > 0 && fwdDist < 26 && latDist < 3.6) {
+        const gapRatio = Math.max(0, Math.min(1, (fwdDist - 8.5) / 17.5));
+        desiredSpeed = Math.min(desiredSpeed, t.cruiseSpeed * gapRatio * gapRatio);
+        if (gapRatio < 0.65) brakingHard = true;
+      }
 
       // Car-to-car spacing ahead (no stacking or ghosting through stopped cars!)
-      if (!mustBrake) {
-        for (let j = 0; j < activeTrafficCount; j++) {
-          if (i === j) continue;
-          const o = this.traffic[j];
-          const df = (o.x - t.x) * t.dirX + (o.z - t.z) * t.dirZ;
-          const dl = Math.abs((o.x - t.x) * -t.dirZ + (o.z - t.z) * t.dirX);
-          if (df > 0 && df < t.radius + o.radius + 9.0 && dl < 2.8) {
-            mustBrake = true;
-            break;
-          }
+      for (let j = 0; j < activeTrafficCount; j++) {
+        if (i === j) continue;
+        const o = this.traffic[j];
+        const df = (o.x - t.x) * t.dirX + (o.z - t.z) * t.dirZ;
+        const dl = Math.abs((o.x - t.x) * -t.dirZ + (o.z - t.z) * t.dirX);
+        const stopGap = t.radius + o.radius + 5.5;
+        if (df > 0 && df < stopGap + 20 && dl < 2.9) {
+          const gapRatio = Math.max(0, Math.min(1, (df - stopGap) / 18));
+          const leadSpeed = Math.max(0, o.speed * 0.92);
+          desiredSpeed = Math.min(desiredSpeed, gapRatio < 0.15 ? 0 : Math.min(t.cruiseSpeed * gapRatio, leadSpeed + gapRatio * 6));
+          if (gapRatio < 0.55) brakingHard = true;
         }
       }
 
@@ -532,60 +602,180 @@ export class TrafficAndPedestrians {
       const isMovingNS = Math.abs(t.dirZ) > 0.5;
       const targetX = GRID_XS[t.toIx];
       const targetZ = GRID_ZS[t.toIz];
-      if (!mustBrake) {
+      if (!t.inCorner) {
         const isSignalNode =
           (targetX === -100 || targetX === 40) && (targetZ === 600 || targetZ === 740);
         if (isSignalNode) {
           const distToNode = Math.hypot(targetX - t.x, targetZ - t.z);
           const redAhead = isMovingNS ? !nsGreen : !ewGreen;
-          if (redAhead && distToNode > 13 && distToNode < 24) {
-            mustBrake = true;
+          if (redAhead && distToNode > 12.5 && distToNode < 34) {
+            const stopRatio = Math.max(0, Math.min(1, (distToNode - 14.5) / 19.5));
+            desiredSpeed = Math.min(desiredSpeed, t.cruiseSpeed * stopRatio * stopRatio);
+            if (stopRatio < 0.7) brakingHard = true;
           }
         }
       }
 
-      const targetSpeed = mustBrake ? 0 : t.cruiseSpeed;
-      t.speed += (targetSpeed - t.speed) * Math.min(1, (mustBrake ? 7.2 : 2.6) * dt);
-
-      // Advance smoothly along current closed road graph edge — ZERO teleporting, ZERO disappearing!
+      // Gently slow down when entering a 90° intersection turn!
       const segLen = Math.max(1, Math.hypot(GRID_XS[t.toIx] - GRID_XS[t.fromIx], GRID_ZS[t.toIz] - GRID_ZS[t.fromIz]));
-      t.progress += (t.speed * dt) / segLen;
-      if (t.progress >= 1.0) {
-        t.progress = t.progress - 1.0;
-        const [nextIx, nextIz] = this.pickNextEdge(t.toIx, t.toIz, t.fromIx, t.fromIz);
-        t.fromIx = t.toIx;
-        t.fromIz = t.toIz;
-        t.toIx = nextIx;
-        t.toIz = nextIz;
+      const inTurnX = GRID_XS[t.nextIx] - GRID_XS[t.toIx];
+      const inTurnZ = GRID_ZS[t.nextIz] - GRID_ZS[t.toIz];
+      const curDirX = (GRID_XS[t.toIx] - GRID_XS[t.fromIx]) / segLen;
+      const curDirZ = (GRID_ZS[t.toIz] - GRID_ZS[t.fromIz]) / segLen;
+      const nextLen = Math.max(1, Math.hypot(inTurnX, inTurnZ));
+      const dotTurn = curDirX * (inTurnX / nextLen) + curDirZ * (inTurnZ / nextLen);
+      const isTurning = dotTurn < 0.5;
+      if (isTurning && (t.inCorner || (1 - t.progress) * segLen < 28)) {
+        desiredSpeed = Math.min(desiredSpeed, Math.min(t.cruiseSpeed, 7.6));
       }
 
-      const targetPos = this.getEdgeLaneWorld(t.fromIx, t.fromIz, t.toIx, t.toIz, t.progress);
-      // Smooth glide into new lane when turning corners (no instant position pop!)
-      const glideRate = Math.min(1, 7.5 * dt);
-      t.x += (targetPos.x - t.x) * glideRate;
-      t.z += (targetPos.z - t.z) * glideRate;
-      t.dirX = targetPos.dirX;
-      t.dirZ = targetPos.dirZ;
+      // Frame-rate-independent smooth acceleration & braking
+      const speedRate = desiredSpeed < t.speed ? 4.4 : 2.35;
+      t.speed += (desiredSpeed - t.speed) * (1 - Math.exp(-speedRate * dt));
+      if (t.speed < 0.05 && desiredSpeed === 0) t.speed = 0;
+
+      const accel = dt > 0.0001 ? Math.max(-12, Math.min(10, (t.speed - t.prevSpeed) / dt)) : 0;
+      t.prevSpeed = t.speed;
+
+      let goalX = t.x;
+      let goalZ = t.z;
+      let goalDirX = t.dirX;
+      let goalDirZ = t.dirZ;
+
+      if (!t.inCorner) {
+        t.progress += (t.speed * dt) / segLen;
+        const startCornerFrac = isTurning ? Math.max(0.5, 1 - TURN_SETBACK / segLen) : 1.0;
+
+        if (t.progress >= startCornerFrac) {
+          if (isTurning) {
+            // Enter smooth quadratic Bezier arc from incoming lane → outgoing lane!
+            const p0 = this.getEdgeLaneWorld(t.fromIx, t.fromIz, t.toIx, t.toIz, startCornerFrac);
+            const endCornerFrac = Math.min(0.45, TURN_SETBACK / nextLen);
+            const p2 = this.getEdgeLaneWorld(t.toIx, t.toIz, t.nextIx, t.nextIz, endCornerFrac);
+            // Intersection of incoming and outgoing lane lines makes a seamless C^1 tangent corner!
+            const ctrlX = GRID_XS[t.toIx] + (-curDirZ * LANE_OFFSET) + (-(inTurnZ / nextLen) * LANE_OFFSET);
+            const ctrlZ = GRID_ZS[t.toIz] + (curDirX * LANE_OFFSET) + ((inTurnX / nextLen) * LANE_OFFSET);
+            t.inCorner = true;
+            t.cornerT = 0;
+            t.cornerP0x = p0.x;
+            t.cornerP0z = p0.z;
+            t.cornerP1x = ctrlX;
+            t.cornerP1z = ctrlZ;
+            t.cornerP2x = p2.x;
+            t.cornerP2z = p2.z;
+            // Approximate Bezier arc length
+            const chord = Math.hypot(p2.x - p0.x, p2.z - p0.z);
+            const hull = Math.hypot(ctrlX - p0.x, ctrlZ - p0.z) + Math.hypot(p2.x - ctrlX, p2.z - ctrlZ);
+            t.cornerLen = Math.max(4, (chord + hull) * 0.5);
+          } else {
+            // Straight through intersection cleanly!
+            t.progress = t.progress - 1.0;
+            const prevIx = t.fromIx;
+            const prevIz = t.fromIz;
+            t.fromIx = t.toIx;
+            t.fromIz = t.toIz;
+            t.toIx = t.nextIx;
+            t.toIz = t.nextIz;
+            const [nnIx, nnIz] = this.pickNextEdge(t.toIx, t.toIz, t.fromIx, t.fromIz);
+            t.nextIx = nnIx;
+            t.nextIz = nnIz;
+            void prevIx;
+            void prevIz;
+          }
+        }
+      }
+
+      if (t.inCorner) {
+        t.cornerT += (t.speed * dt) / t.cornerLen;
+        if (t.cornerT >= 1.0) {
+          t.inCorner = false;
+          t.fromIx = t.toIx;
+          t.fromIz = t.toIz;
+          t.toIx = t.nextIx;
+          t.toIz = t.nextIz;
+          const newLen = Math.max(1, Math.hypot(GRID_XS[t.toIx] - GRID_XS[t.fromIx], GRID_ZS[t.toIz] - GRID_ZS[t.fromIz]));
+          t.progress = Math.min(0.45, TURN_SETBACK / newLen) + ((t.cornerT - 1.0) * t.cornerLen) / newLen;
+          const [nnIx, nnIz] = this.pickNextEdge(t.toIx, t.toIz, t.fromIx, t.fromIz);
+          t.nextIx = nnIx;
+          t.nextIz = nnIz;
+          const lp = this.getEdgeLaneWorld(t.fromIx, t.fromIz, t.toIx, t.toIz, t.progress);
+          goalX = lp.x;
+          goalZ = lp.z;
+          goalDirX = lp.dirX;
+          goalDirZ = lp.dirZ;
+        } else {
+          const u = Math.max(0, Math.min(1, t.cornerT));
+          const omt = 1 - u;
+          goalX = omt * omt * t.cornerP0x + 2 * omt * u * t.cornerP1x + u * u * t.cornerP2x;
+          goalZ = omt * omt * t.cornerP0z + 2 * omt * u * t.cornerP1z + u * u * t.cornerP2z;
+          const tx = 2 * omt * (t.cornerP1x - t.cornerP0x) + 2 * u * (t.cornerP2x - t.cornerP1x);
+          const tz = 2 * omt * (t.cornerP1z - t.cornerP0z) + 2 * u * (t.cornerP2z - t.cornerP1z);
+          const tl = Math.max(0.001, Math.hypot(tx, tz));
+          goalDirX = tx / tl;
+          goalDirZ = tz / tl;
+        }
+      } else {
+        const lp = this.getEdgeLaneWorld(t.fromIx, t.fromIz, t.toIx, t.toIz, t.progress);
+        goalX = lp.x;
+        goalZ = lp.z;
+        goalDirX = lp.dirX;
+        goalDirZ = lp.dirZ;
+      }
+
+      // Smooth exponential follow (zero snaps!)
+      const followBlend = 1 - Math.exp(-16 * dt);
+      t.x += (goalX - t.x) * followBlend;
+      t.z += (goalZ - t.z) * followBlend;
+      t.dirX = goalDirX;
+      t.dirZ = goalDirZ;
       t.vx = t.dirX * t.speed;
       t.vz = t.dirZ * t.speed;
 
-      // Smoothly interpolate mesh heading for silky 90° turns!
+      // Smooth heading + live yaw rate for cornering body roll & front wheel steering!
       const desiredYaw = Math.atan2(t.dirX, t.dirZ);
-      let diff = desiredYaw - t.mesh.rotation.y;
+      let diff = desiredYaw - t.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      t.mesh.rotation.y += diff * Math.min(1, 6.2 * dt);
+      const prevYaw = t.yaw;
+      t.yaw += diff * (1 - Math.exp(-11.5 * dt));
+      const rawYawRate = dt > 0.0001 ? Math.max(-2.2, Math.min(2.2, (t.yaw - prevYaw) / dt)) : 0;
+      t.yawRate += (rawYawRate - t.yawRate) * (1 - Math.exp(-10 * dt));
 
-      t.mesh.position.set(t.x, Math.max(0.65, getGroundHeight(t.x, t.z)) + 0.18, t.z);
+      // Terrain slope pitch ahead/behind car + braking nose dive + cornering body roll + road bob!
+      const gy = Math.max(0.65, getGroundHeight(t.x, t.z));
+      const gyAhead = Math.max(0.65, getGroundHeight(t.x + t.dirX * 1.6, t.z + t.dirZ * 1.6));
+      const slopePitch = -Math.atan2(gyAhead - gy, 1.6);
+      const targetPitch = Math.max(-0.22, Math.min(0.22, slopePitch - accel * 0.0065));
+      const targetRoll = Math.max(-0.085, Math.min(0.085, t.yawRate * t.speed * 0.0085));
+      const suspBlend = 1 - Math.exp(-9.5 * dt);
+      t.pitch += (targetPitch - t.pitch) * suspBlend;
+      t.roll += (targetRoll - t.roll) * suspBlend;
+
+      t.suspPhase += dt * (2.5 + t.speed * 0.72);
+      const roadBob = Math.min(1, t.speed / 8) * Math.sin(t.suspPhase) * 0.022;
+
+      t.mesh.position.set(t.x, gy + 0.02, t.z);
+      t.mesh.rotation.y = t.yaw;
+      t.bodyGroup.position.y = roadBob;
+      t.bodyGroup.rotation.x = t.pitch;
+      t.bodyGroup.rotation.z = t.roll;
+
+      // Steer front wheels into corners & spin all 4 wheels using exact real tire radius!
+      const targetSteer = Math.max(-0.42, Math.min(0.42, t.yawRate * 0.34));
+      t.steerAngle += (targetSteer - t.steerAngle) * (1 - Math.exp(-12 * dt));
+      for (const fp of t.frontPivots) {
+        fp.rotation.y = t.steerAngle;
+      }
+      const dWheelSpin = (t.speed / t.wheelRadius) * dt;
       for (const w of t.wheels) {
-        w.rotation.x += (t.speed / 0.34) * dt;
+        w.rotation.x += dWheelSpin;
       }
 
       t.headlightMat.emissiveIntensity = lightsOn ? 3.2 : 0.35;
-      t.brakeMat.emissiveIntensity = mustBrake ? 3.6 : lightsOn ? 1.6 : 0.35;
+      t.brakeMat.emissiveIntensity = brakingHard || desiredSpeed < 0.5 ? 3.8 : lightsOn ? 1.6 : 0.35;
 
       colliders.push({ x: t.x, z: t.z, radius: t.radius, vx: t.vx, vz: t.vz });
-      dots.push({ x: t.x, z: t.z, headingRad: t.mesh.rotation.y });
+      dots.push({ x: t.x, z: t.z, headingRad: t.yaw });
     }
 
     // Update real rigged human NPCs & strolling pedestrians!
