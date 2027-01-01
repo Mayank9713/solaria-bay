@@ -1077,6 +1077,55 @@ body {
   display: none;
 }
 
+.hud.touch-active .toast {
+  top: 64px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+
+@media (max-height: 520px) {
+  .hud.touch-active .minimap-wrap {
+    top: 56px;
+    transform: scale(0.72);
+  }
+  .hud.touch-active .speedo-card {
+    top: 54px;
+    transform: scale(0.68);
+  }
+  .touch-left-cluster {
+    bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+    gap: 8px;
+  }
+  .touch-right-cluster {
+    bottom: max(16px, calc(env(safe-area-inset-bottom) + 12px));
+    gap: 8px;
+  }
+  .touch-action-circle {
+    width: 52px;
+    height: 52px;
+    font-size: 10px;
+  }
+  .touch-drift-btn {
+    margin-bottom: 0;
+  }
+  .touch-boost-btn {
+    margin-bottom: 4px;
+  }
+  .touch-gas-btn {
+    height: 92px;
+    width: 78px;
+  }
+  .touch-brake-btn {
+    height: 70px;
+    width: 78px;
+  }
+  .touch-steer-btn {
+    width: 70px;
+    height: 70px;
+  }
+}
+
 @media (max-width: 720px) {
   .touch-left-cluster {
     bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
